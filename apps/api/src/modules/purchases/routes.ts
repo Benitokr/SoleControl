@@ -90,11 +90,33 @@ purchaseRoutes.get('/', requirePermission('purchases.view'), async (req: AuthReq
   } catch (err) { next(err); }
 });
 
+async function ensurePurchaseOrdersTable(db: any) {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS "purchase_orders" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT NOT NULL,
+      "vendor_id" TEXT NOT NULL,
+      "po_number" TEXT NOT NULL,
+      "expected_date" TEXT,
+      "status" TEXT NOT NULL DEFAULT 'ORDERED',
+      "subtotal" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "tax_amount" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "total_amount" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "items" JSONB NOT NULL DEFAULT '[]'::jsonb,
+      "notes" TEXT,
+      "actor_id" TEXT,
+      "created_at" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
 // Purchase Orders
 purchaseRoutes.get('/orders', requirePermission('purchases.view'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const { getPGlite } = await import('../../lib/db.js');
     const db = getPGlite();
+    await ensurePurchaseOrdersTable(db);
     const r = await db.query(
       `SELECT po.*, v.name as vendor_name FROM "purchase_orders" po LEFT JOIN "vendors" v ON v.id = po.vendor_id ORDER BY po.created_at DESC LIMIT 50`
     );
@@ -110,6 +132,7 @@ purchaseRoutes.post('/orders', requirePermission('purchases.create'), async (req
     }
     const { getPGlite } = await import('../../lib/db.js');
     const db = getPGlite();
+    await ensurePurchaseOrdersTable(db);
     const subtotal = items.reduce((s: number, it: any) => s + Number(it.quantity || 0) * Number(it.costPrice || 0), 0);
     const taxAmount = items.reduce((s: number, it: any) => s + Number(it.quantity || 0) * Number(it.costPrice || 0) * (Number(it.taxRate || 12) / 100), 0);
     const totalAmount = subtotal + taxAmount;
@@ -296,15 +319,20 @@ purchaseRoutes.post('/:id/return', requirePermission('purchases.create'), async 
 
     let returnTotal = 0;
     for (const ri of (items || [])) {
-      const qty = ri.quantity || 0;
+      const qty = Number(ri.quantity || 0);
       if (qty <= 0) continue;
       const origItem = await prisma.purchaseItem.findFirst({ where: { purchaseId: req.params.id, variantId: ri.variantId } } as any);
       if (!origItem) continue;
+      if (qty > Number((origItem as any).quantity)) {
+        throw new AppError(`Return quantity (${qty}) exceeds purchased quantity (${(origItem as any).quantity})`, 400, 'VALIDATION_ERROR');
+      }
       const lineTotal = qty * Number((origItem as any).costPrice);
       returnTotal += lineTotal;
-      await prisma.purchaseItem.create({ data: { purchaseId: (returnPurchase as any).id, variantId: ri.variantId, quantity: qty, costPrice: (origItem as any).costPrice, mrp: (origItem as any).mrp, sellingPrice: (origItem as any).sellingPrice } });
-      // Reverse stock
-      await adjustStock({ storeId: (original as any).storeId, variantId: ri.variantId, delta: -qty, type: 'RETURN_OUT', referenceType: 'PurchaseReturn', referenceId: (returnPurchase as any).id, actorId: req.user!.id });
+      const origMovement = await prisma.stockMovement.findFirst({ where: { referenceType: 'Purchase', referenceId: req.params.id, variantId: ri.variantId } } as any);
+      const targetLocationId = ri.locationId || (original as any).locationId || (origMovement as any)?.locationId || null;
+      await prisma.purchaseItem.create({ data: { purchaseId: (returnPurchase as any).id, variantId: ri.variantId, quantity: qty, costPrice: (origItem as any).costPrice, mrp: (origItem as any).mrp, sellingPrice: (origItem as any).sellingPrice } } as any);
+      // Reverse stock at the original inward location
+      await adjustStock({ storeId: (original as any).storeId, variantId: ri.variantId, locationId: targetLocationId, delta: -qty, type: 'RETURN_OUT', referenceType: 'PurchaseReturn', referenceId: (returnPurchase as any).id, actorId: req.user!.id });
     }
     // Update totals and vendor balance
     await prisma.purchase.update({ where: { id: (returnPurchase as any).id }, data: { totalAmount: returnTotal } } as any);

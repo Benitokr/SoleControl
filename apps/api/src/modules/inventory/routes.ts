@@ -104,32 +104,45 @@ inventoryRoutes.get('/valuation', requirePermission('inventory.view'), async (re
 // POST /adjustments — create adjustment (approve immediately)
 inventoryRoutes.post('/adjustments', requirePermission('inventory.create'), async (req, res, next) => {
   try {
-    const { reason, notes, items, storeId } = req.body as { reason: string; notes?: string; items: { variantId: string; locationId: string; delta: number }[]; storeId?: string };
+    const { reason, notes, items, storeId } = req.body as { reason: string; notes?: string; items: { variantId: string; locationId: string; delta?: number; quantityChange?: number }[]; storeId?: string };
     if (!reason || !items?.length) throw new AppError('reason and items are required', 400, 'VALIDATION_ERROR');
 
-    const adjId = randomUUID();
     const resolvedStore = await resolveStoreId(storeId);
+
+    // Pre-validate all items before writing anything so failed requests don't leave partial data
+    const prepared: { variantId: string; locationId: string; delta: number; beforeQty: number; afterQty: number; balId?: string }[] = [];
+    for (const item of items) {
+      const delta = Number(item.delta ?? item.quantityChange);
+      if (!item.variantId || !Number.isInteger(delta) || delta === 0) {
+        throw new AppError('Each item requires variantId and a non-zero integer delta', 400, 'VALIDATION_ERROR');
+      }
+      const bal = await prisma.stockBalance.findFirst({ where: { variantId: item.variantId, locationId: item.locationId || null } });
+      const beforeQty = Number((bal as any)?.quantity || 0);
+      const afterQty = beforeQty + delta;
+      if (afterQty < 0) {
+        throw new AppError(`Insufficient stock (${beforeQty}) for adjustment delta (${delta})`, 400, 'INSUFFICIENT_STOCK');
+      }
+      prepared.push({ variantId: item.variantId, locationId: item.locationId, delta, beforeQty, afterQty, balId: (bal as any)?.id });
+    }
+
+    const adjId = randomUUID();
     const adjustment = await prisma.stockAdjustment.create({
       data: { id: adjId, storeId: resolvedStore, reason, notes, status: 'APPROVED', approvedBy: req.user!.id, approvedAt: new Date(), createdBy: req.user!.id },
     });
 
-    for (const item of items) {
-      const bal = await prisma.stockBalance.findFirst({ where: { variantId: item.variantId, locationId: item.locationId } });
-      const beforeQty = Number((bal as any)?.quantity || 0);
-      const afterQty = beforeQty + item.delta;
-
+    for (const item of prepared) {
       await prisma.stockAdjustmentItem.create({
-        data: { id: randomUUID(), adjustmentId: adjId, variantId: item.variantId, locationId: item.locationId, delta: item.delta, beforeQty, afterQty },
+        data: { id: randomUUID(), adjustmentId: adjId, variantId: item.variantId, locationId: item.locationId, delta: item.delta, beforeQty: item.beforeQty, afterQty: item.afterQty },
       });
 
       await prisma.stockMovement.create({
         data: { id: randomUUID(), storeId: resolvedStore, variantId: item.variantId, locationId: item.locationId, type: 'ADJUSTMENT', quantity: item.delta, referenceId: adjId, referenceType: 'ADJUSTMENT', actorId: req.user!.id },
       });
 
-      if (bal) {
-        await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: afterQty } });
-      } else if (afterQty > 0) {
-        await prisma.stockBalance.create({ data: { id: randomUUID(), storeId: resolvedStore, variantId: item.variantId, locationId: item.locationId, quantity: afterQty } });
+      if (item.balId) {
+        await prisma.stockBalance.update({ where: { id: item.balId }, data: { quantity: item.afterQty } });
+      } else if (item.afterQty > 0) {
+        await prisma.stockBalance.create({ data: { id: randomUUID(), storeId: resolvedStore, variantId: item.variantId, locationId: item.locationId, quantity: item.afterQty } });
       }
     }
 
@@ -192,10 +205,14 @@ inventoryRoutes.get('/audits/:id', requirePermission('inventory.view'), async (r
 // PUT /audits/:id/lines/:lineId — enter counted quantity
 inventoryRoutes.put('/audits/:id/lines/:lineId', requirePermission('inventory.edit'), async (req, res, next) => {
   try {
-    const { countedQty } = req.body as { countedQty: number };
+    const raw = (req.body as any)?.countedQty ?? (req.body as any)?.countedQuantity;
+    const countedQty = Number(raw);
+    if (raw === undefined || raw === null || !Number.isFinite(countedQty) || countedQty < 0 || !Number.isInteger(countedQty)) {
+      throw new AppError('Valid non-negative integer countedQty is required', 400, 'VALIDATION_ERROR');
+    }
     const line = await prisma.stockAuditLine.findUnique({ where: { id: req.params.lineId } });
     if (!line) throw new AppError('Audit line not found', 404, 'NOT_FOUND');
-    const variance = countedQty - Number((line as any).snapshotQty);
+    const variance = countedQty - Number((line as any).snapshotQty ?? 0);
     const updated = await prisma.stockAuditLine.update({ where: { id: req.params.lineId }, data: { countedQty, variance } });
     res.json({ data: updated });
   } catch (err) { next(err); }

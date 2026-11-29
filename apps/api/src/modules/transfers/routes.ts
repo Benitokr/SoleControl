@@ -57,14 +57,21 @@ transferRoutes.post('/:id/dispatch', requirePermission('inventory.edit'), async 
 
     const items = await prisma.stockTransferItem.findMany({ where: { transferId: req.params.id } });
 
+    // Pre-validate available stock at source before modifying any balance
+    const sourceBalances: { item: any; bal: any; qty: number }[] = [];
     for (const item of items as any[]) {
-      const qty = item.requestedQty;
-      if ((transfer as any).fromLocationId) {
-        const bal = await prisma.stockBalance.findFirst({ where: { variantId: item.variantId, locationId: (transfer as any).fromLocationId } });
-        if (bal) {
-          await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Math.max(0, Number((bal as any).quantity) - qty) } });
-        }
+      const qty = Number(item.requestedQty);
+      const fromLoc = (transfer as any).fromLocationId || null;
+      const bal = await prisma.stockBalance.findFirst({ where: { variantId: item.variantId, locationId: fromLoc } });
+      const avail = Number((bal as any)?.quantity || 0);
+      if (avail < qty) {
+        throw new AppError(`Insufficient stock (${avail}) at source location for transfer (${qty})`, 400, 'INSUFFICIENT_STOCK');
       }
+      sourceBalances.push({ item, bal, qty });
+    }
+
+    for (const { item, bal, qty } of sourceBalances) {
+      await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Number((bal as any).quantity) - qty } });
       await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: (transfer as any).fromStoreId, variantId: item.variantId, locationId: (transfer as any).fromLocationId || (transfer as any).fromStoreId, type: 'TRANSFER_OUT', quantity: -qty, referenceId: transfer.id, referenceType: 'TRANSFER', actorId: req.user!.id } });
       await prisma.stockTransferItem.update({ where: { id: item.id }, data: { dispatchedQty: qty } });
     }

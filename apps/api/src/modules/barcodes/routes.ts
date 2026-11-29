@@ -25,6 +25,39 @@ barcodeRoutes.get('/queue', requirePermission('barcodes.view'), async (req: Auth
   } catch (err) { next(err); }
 });
 
+// Enqueue barcode labels
+barcodeRoutes.post('/queue', requirePermission('barcodes.create'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const body = z.object({
+      variantId: z.string().optional(),
+      variantSku: z.string().optional(),
+      copies: z.number().int().min(1).max(500).optional().default(1),
+    }).parse(req.body);
+
+    const variant = body.variantId
+      ? await prisma.productVariant.findUnique({ where: { id: body.variantId } })
+      : body.variantSku
+        ? await prisma.productVariant.findFirst({ where: { sku: body.variantSku } } as any)
+        : null;
+
+    if (!variant) {
+      throw new AppError('Valid variantId or variantSku is required', 400, 'VALIDATION_ERROR');
+    }
+
+    const storeId = req.user!.storeId || (await prisma.store.findFirst({ where: { isActive: true } }))?.id;
+    const created = await prisma.barcodeLabel.create({
+      data: {
+        storeId,
+        variantId: (variant as any).id,
+        quantity: body.copies,
+        status: 'PENDING',
+        referenceType: 'ManualQueue',
+      },
+    } as any);
+    return res.status(201).json({ data: created });
+  } catch (err) { next(err); }
+});
+
 // Mark labels as printed
 barcodeRoutes.post('/queue/mark-printed', requirePermission('barcodes.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {

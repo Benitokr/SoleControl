@@ -50,6 +50,9 @@ async function transitionDamage(req: any, res: any, next: any, toStatus: string)
     const { notes, repairDueDate } = req.body as { notes?: string; repairDueDate?: string };
     const record = await prisma.damageRecord.findUnique({ where: { id: req.params.id } });
     if (!record) throw new AppError('Damage record not found', 404, 'NOT_FOUND');
+    if (['WRITTEN_OFF', 'DISPOSED', 'REPAIRED'].includes(String((record as any).status))) {
+      throw new AppError(`Cannot write off damage record in status ${(record as any).status}`, 400, 'INVALID_STATE');
+    }
 
     const updateData: Record<string, unknown> = { status: toStatus };
     if (repairDueDate) updateData.repairDueDate = new Date(repairDueDate);
@@ -70,6 +73,9 @@ damageRoutes.post('/:id/write-off', requirePermission('damaged_goods.approve'), 
     const { notes, writeOffValue } = req.body as { notes?: string; writeOffValue?: number };
     const record = await prisma.damageRecord.findUnique({ where: { id: req.params.id } });
     if (!record) throw new AppError('Damage record not found', 404, 'NOT_FOUND');
+    if (['WRITTEN_OFF', 'DISPOSED', 'REPAIRED'].includes(String((record as any).status))) {
+      throw new AppError(`Cannot write off damage record in status ${(record as any).status}`, 400, 'INVALID_STATE');
+    }
 
     let journalPosted = false;
     if (writeOffValue) {
