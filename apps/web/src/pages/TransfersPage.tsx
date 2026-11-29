@@ -17,8 +17,8 @@ export function TransfersPage() {
   const [statusFilter, setStatusFilter] = useState('ALL')
 
   // Full-page transfer form state
-  const [fromLoc, setFromLoc] = useState('Main Warehouse')
-  const [toLoc, setToLoc] = useState('Sales Floor Rack R1')
+  const [fromLocId, setFromLocId] = useState('')
+  const [toLocId, setToLocId] = useState('')
   const [articleSku, setArticleSku] = useState('')
   const [sizes, setSizes] = useState<Record<string, number>>({
     'UK 6': 0, 'UK 7': 1, 'UK 8': 2, 'UK 9': 1, 'UK 10': 0, 'UK 11': 0,
@@ -44,14 +44,14 @@ export function TransfersPage() {
   const stockList: any[] = Array.isArray(stockData) ? stockData : []
   const locations: any[] = Array.isArray(locationsData) ? locationsData : []
 
-  const locationOptions =
-    locations.length > 0
-      ? locations.map((l) => ({ value: l.name, label: l.name, sublabel: l.type }))
-      : [
-          { value: 'Main Warehouse', label: 'Main Warehouse' },
-          { value: 'Sales Floor Rack R1', label: 'Sales Floor Rack R1' },
-          { value: 'Display Counter', label: 'Display Counter' },
-        ]
+  const locationOptions = locations.map((l) => ({
+    value: l.id,
+    label: `${l.name} (${l.code})`,
+    sublabel: l.type,
+  }))
+
+  const fromLocName = locations.find((l) => l.id === fromLocId)?.name || 'Source'
+  const toLocName = locations.find((l) => l.id === toLocId)?.name || 'Destination'
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -69,15 +69,17 @@ export function TransfersPage() {
   const totalPairs = DEFAULT_UK_SIZES.reduce((s, sz) => s + (Number(sizes[sz]) || 0), 0)
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      api.post('/transfers', {
-        fromLocation: fromLoc,
-        toLocation: toLoc,
-        variantId: articleSku,
-        quantity: totalPairs,
-        sizes,
-        notes,
-      }),
+    mutationFn: () => {
+      const selectedVar = stockList.find((s) => s.sku === articleSku)
+      const variantId = selectedVar?.variantId || selectedVar?.variant_id || selectedVar?.id
+      if (!variantId) throw new Error('Selected SKU has no valid variantId')
+      return api.post('/transfers', {
+        fromLocationId: fromLocId,
+        toLocationId: toLocId,
+        items: [{ variantId, quantity: totalPairs }],
+        notes: notes.trim() || undefined,
+      })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['transfers'] })
       toast.success('Stock transfer requested')
@@ -127,7 +129,11 @@ export function TransfersPage() {
             toast.error('Please select a footwear SKU')
             return
           }
-          if (fromLoc === toLoc) {
+          if (!fromLocId || !toLocId) {
+            toast.error('Select both source and destination locations')
+            return
+          }
+          if (fromLocId === toLocId) {
             toast.error('Origin and destination must be different')
             return
           }
@@ -141,10 +147,10 @@ export function TransfersPage() {
         headerFields={
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="From location" required>
-              <SearchableCombobox options={locationOptions} value={fromLoc} onChange={setFromLoc} />
+              <SearchableCombobox options={locationOptions} value={fromLocId} onChange={setFromLocId} placeholder="Select source location…" />
             </FormField>
             <FormField label="To location" required>
-              <SearchableCombobox options={locationOptions} value={toLoc} onChange={setToLoc} />
+              <SearchableCombobox options={locationOptions} value={toLocId} onChange={setToLocId} placeholder="Select destination location…" />
             </FormField>
           </div>
         }
@@ -155,7 +161,7 @@ export function TransfersPage() {
             </h2>
             <div className="flex justify-between">
               <span className="text-slate-600">Route</span>
-              <span className="font-medium text-slate-900 text-right">{fromLoc} → {toLoc}</span>
+              <span className="font-medium text-slate-900 text-right">{fromLocName} → {toLocName}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-600">Total pairs</span>
@@ -214,13 +220,13 @@ export function TransfersPage() {
     {
       id: 'route',
       header: 'From → To',
-      cell: (r) => `${r.fromLocation || 'Main Warehouse'} → ${r.toLocation || 'Sales Floor Rack R1'}`,
+      cell: (r) => `${r.fromLocation?.name || r.fromLocationId || 'Source'} → ${r.toLocation?.name || r.toLocationId || 'Destination'}`,
     },
     {
       id: 'qty',
       header: 'Pairs',
       align: 'right',
-      cell: (r) => <span className="font-medium tabular-nums">{r.quantity ?? 1}</span>,
+      cell: (r) => <span className="font-medium tabular-nums">{r.totalQuantity ?? r.quantity ?? 1}</span>,
     },
     {
       id: 'date',

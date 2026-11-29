@@ -4,6 +4,7 @@ import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
+import { resolveStoreId } from '../../lib/db.js';
 
 export const transferRoutes = Router();
 transferRoutes.use(requireAuth);
@@ -14,6 +15,12 @@ transferRoutes.get('/', requirePermission('inventory.view'), async (req, res, ne
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
     const transfers = await prisma.stockTransfer.findMany({ where, orderBy: { createdAt: 'desc' } });
+    for (const t of transfers as any[]) {
+      const items = await prisma.stockTransferItem.findMany({ where: { transferId: t.id } });
+      t.totalQuantity = (items as any[]).reduce((s, it) => s + Number(it.requestedQty || 0), 0);
+      if (t.fromLocationId) t.fromLocation = await prisma.location.findUnique({ where: { id: t.fromLocationId } });
+      if (t.toLocationId) t.toLocation = await prisma.location.findUnique({ where: { id: t.toLocationId } });
+    }
     res.json({ data: transfers });
   } catch (err) { next(err); }
 });
@@ -21,19 +28,41 @@ transferRoutes.get('/', requirePermission('inventory.view'), async (req, res, ne
 transferRoutes.post('/', requirePermission('inventory.create'), async (req, res, next) => {
   try {
     const { fromStoreId, toStoreId, fromLocationId, toLocationId, items, notes } = req.body as {
-      fromStoreId: string; toStoreId: string; fromLocationId?: string; toLocationId?: string;
+      fromStoreId?: string; toStoreId?: string; fromLocationId?: string; toLocationId?: string;
       items: { variantId: string; quantity: number }[]; notes?: string;
     };
-    if (!fromStoreId || !toStoreId || !items?.length) {
+    const resolvedFromStore = fromStoreId || await resolveStoreId(req.user?.storeId);
+    const resolvedToStore = toStoreId || resolvedFromStore;
+    if (!resolvedFromStore || !resolvedToStore || !items?.length) {
       throw new AppError('fromStoreId, toStoreId and items are required', 400, 'VALIDATION_ERROR');
+    }
+    if (fromLocationId && toLocationId && fromLocationId === toLocationId) {
+      throw new AppError('Source and destination locations must be different', 400, 'VALIDATION_ERROR');
+    }
+
+    if (fromLocationId) {
+      const loc = await prisma.location.findUnique({ where: { id: fromLocationId } });
+      if (!loc) throw new AppError('Source location not found', 400, 'INVALID_LOCATION');
+    }
+    if (toLocationId) {
+      const loc = await prisma.location.findUnique({ where: { id: toLocationId } });
+      if (!loc) throw new AppError('Destination location not found', 400, 'INVALID_LOCATION');
+    }
+    for (const item of items) {
+      const qty = Number(item.quantity);
+      if (!item.variantId || !Number.isInteger(qty) || qty <= 0) {
+        throw new AppError('Each transfer item requires variantId and positive integer quantity', 400, 'VALIDATION_ERROR');
+      }
+      const v = await prisma.productVariant.findUnique({ where: { id: item.variantId } });
+      if (!v) throw new AppError(`Product variant not found: ${item.variantId}`, 400, 'INVALID_VARIANT');
     }
 
     const transfer = await prisma.stockTransfer.create({
-      data: { id: randomUUID(), fromStoreId, toStoreId, fromLocationId, toLocationId, status: 'REQUESTED', requestedBy: req.user!.id, notes },
+      data: { id: randomUUID(), fromStoreId: resolvedFromStore, toStoreId: resolvedToStore, fromLocationId, toLocationId, status: 'REQUESTED', requestedBy: req.user!.id, notes },
     });
 
     for (const item of items) {
-      await prisma.stockTransferItem.create({ data: { id: randomUUID(), transferId: transfer.id, variantId: item.variantId, requestedQty: item.quantity } });
+      await prisma.stockTransferItem.create({ data: { id: randomUUID(), transferId: transfer.id, variantId: item.variantId, requestedQty: Number(item.quantity) } });
     }
 
     res.status(201).json({ data: transfer });
@@ -45,6 +74,9 @@ transferRoutes.get('/:id', requirePermission('inventory.view'), async (req, res,
     const transfer = await prisma.stockTransfer.findUnique({ where: { id: req.params.id } });
     if (!transfer) throw new AppError('Transfer not found', 404, 'NOT_FOUND');
     const items = await prisma.stockTransferItem.findMany({ where: { transferId: req.params.id } });
+    for (const it of items as any[]) {
+      it.variant = await prisma.productVariant.findUnique({ where: { id: it.variantId }, include: { size: true, colour: true, article: true } });
+    }
     res.json({ data: { ...transfer, items } });
   } catch (err) { next(err); }
 });

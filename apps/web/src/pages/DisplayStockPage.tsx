@@ -5,16 +5,19 @@ import { Store, ArrowRightLeft, RotateCcw } from 'lucide-react'
 import { api } from '../lib/api'
 import { getApiErrorMessage } from '../lib/format'
 import {
-  PageHeader, StatCard, Button, Drawer, FormField, SearchableCombobox,
-  QuantityStepper, EmptyState, ErrorState, Skeleton, StatusBadge,
+  PageHeader, StatCard, Button, Drawer, FormField, SearchableCombobox, FilterBar,
+  QuantityStepper, EmptyState, ErrorState, Skeleton, StatusBadge, ConfirmDialog,
 } from '../components/ui'
 
 export function DisplayStockPage() {
   const qc = useQueryClient()
   const [showMoveDrawer, setShowMoveDrawer] = useState(false)
-  const [sku, setSku] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RETURNED'>('ACTIVE')
+  const [variantId, setVariantId] = useState('')
+  const [fromLocationId, setFromLocationId] = useState('')
+  const [displayLocationId, setDisplayLocationId] = useState('')
   const [quantity, setQuantity] = useState(1)
-  const [displayLocation, setDisplayLocation] = useState('Front Showcase Window')
+  const [confirmReturnItem, setConfirmReturnItem] = useState<any | null>(null)
 
   const { data: displaysData, isLoading, error, refetch } = useQuery({
     queryKey: ['display-stock'],
@@ -26,32 +29,44 @@ export function DisplayStockPage() {
     queryFn: () => api.get('/inventory/stock').then((r) => r.data?.data ?? []),
   })
 
+  const { data: locationsData } = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => api.get('/locations').then((r) => r.data?.data ?? []),
+  })
+
   const displays: any[] = Array.isArray(displaysData) ? displaysData : []
   const stockVariants: any[] = Array.isArray(stockData) ? stockData : []
+  const locations: any[] = Array.isArray(locationsData) ? locationsData : []
+
+  const filteredDisplays = useMemo(() => {
+    if (statusFilter === 'ALL') return displays
+    return displays.filter((d) => String(d.status || 'ACTIVE').toUpperCase() === statusFilter)
+  }, [displays, statusFilter])
 
   const groupedByShelf = useMemo(() => {
     const map = new Map<string, any[]>()
-    displays.forEach((d) => {
-      const shelf = d.display_location || d.displayLocation || 'Front Showcase Window'
+    filteredDisplays.forEach((d) => {
+      const shelf = d.displayLocation?.name || d.display_location || d.displayLocationId || 'Display Shelf'
       if (!map.has(shelf)) map.set(shelf, [])
       map.get(shelf)!.push(d)
     })
     return Array.from(map.entries())
-  }, [displays])
+  }, [filteredDisplays])
 
   const allocateMutation = useMutation({
     mutationFn: () =>
       api.post('/display-stock/allocate', {
-        variantSku: sku,
+        variantId,
+        fromLocationId,
+        displayLocationId,
         quantity,
-        displayLocation,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['display-stock'] })
       qc.invalidateQueries({ queryKey: ['inventory-stock'] })
       toast.success('Moved pairs to display shelf')
       setShowMoveDrawer(false)
-      setSku('')
+      setVariantId('')
       setQuantity(1)
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to allocate display stock')),
@@ -63,11 +78,16 @@ export function DisplayStockPage() {
       qc.invalidateQueries({ queryKey: ['display-stock'] })
       qc.invalidateQueries({ queryKey: ['inventory-stock'] })
       toast.success('Returned pair to warehouse')
+      setConfirmReturnItem(null)
     },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to return display stock')),
+    onError: (err) => {
+      setConfirmReturnItem(null)
+      toast.error(getApiErrorMessage(err, 'Failed to return display stock'))
+    },
   })
 
-  const totalOnDisplay = displays.reduce((s, d) => s + Number(d.quantity ?? 1), 0)
+  const activeDisplays = displays.filter((d) => String(d.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+  const totalOnDisplay = activeDisplays.reduce((s, d) => s + Number(d.quantity ?? 1), 0)
 
   return (
     <div className="space-y-5">
@@ -88,9 +108,19 @@ export function DisplayStockPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard label="Units on display" value={totalOnDisplay} icon={<Store className="w-4 h-4" />} tone="teal" />
-        <StatCard label="Active display shelves" value={groupedByShelf.length} />
-        <StatCard label="Active allocations" value={displays.length} />
+        <StatCard label="Display shelves" value={groupedByShelf.length} />
+        <StatCard label="Active allocations" value={activeDisplays.length} />
       </div>
+
+      <FilterBar
+        chips={[
+          { key: 'ACTIVE', label: 'Active', count: activeDisplays.length },
+          { key: 'RETURNED', label: 'Returned' },
+          { key: 'ALL', label: 'All', count: displays.length },
+        ]}
+        activeChip={statusFilter}
+        onChipChange={(k) => setStatusFilter(k as 'ALL' | 'ACTIVE' | 'RETURNED')}
+      />
 
       {isLoading ? (
         <Skeleton className="h-64 w-full" />
@@ -99,7 +129,7 @@ export function DisplayStockPage() {
       ) : groupedByShelf.length === 0 ? (
         <EmptyState
           icon={<Store className="w-6 h-6" />}
-          title="No pairs on display"
+          title="No display allocations"
           description="Move footwear units from warehouse racks onto front-of-store display shelves."
           action={
             <Button variant="primary" onClick={() => setShowMoveDrawer(true)}>
@@ -116,27 +146,35 @@ export function DisplayStockPage() {
                 <StatusBadge status="ACTIVE" label={`${items.length} items`} tone="teal" />
               </div>
               <div className="divide-y divide-slate-100">
-                {items.map((item: any) => (
-                  <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-medium text-slate-900">
-                        {item.article_name || item.articleName || item.sku}
-                      </p>
-                      <p className="text-xs font-mono text-slate-500">
-                        {item.sku || item.variant_id} · Qty: {item.quantity ?? 1}
-                      </p>
+                {items.map((item: any) => {
+                  const isActive = String(item.status || 'ACTIVE').toUpperCase() === 'ACTIVE'
+                  return (
+                    <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium text-slate-900">
+                          {item.variant?.article?.name || item.article_name || item.articleName || item.variant?.sku || item.variantId}
+                        </p>
+                        <p className="text-xs font-mono text-slate-500">
+                          {item.variant?.sku || item.sku || item.variantId} · Qty: {item.quantity ?? 1}
+                          {item.fromLocation?.name ? ` · From ${item.fromLocation.name}` : ''}
+                        </p>
+                      </div>
+                      {isActive ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          icon={<RotateCcw className="w-3.5 h-3.5" />}
+                          loading={returnMutation.isPending}
+                          onClick={() => setConfirmReturnItem(item)}
+                        >
+                          Return to Warehouse
+                        </Button>
+                      ) : (
+                        <StatusBadge status="RETURNED" />
+                      )}
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      icon={<RotateCcw className="w-3.5 h-3.5" />}
-                      loading={returnMutation.isPending}
-                      onClick={() => returnMutation.mutate(item.id)}
-                    >
-                      Return to Warehouse
-                    </Button>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           ))}
@@ -147,7 +185,7 @@ export function DisplayStockPage() {
         open={showMoveDrawer}
         onClose={() => setShowMoveDrawer(false)}
         title="Move Stock to Display"
-        subtitle="Two-pane transfer: Warehouse → Retail Display Shelf"
+        subtitle="Warehouse Rack → Retail Display Location"
         footer={
           <>
             <Button variant="outline" onClick={() => setShowMoveDrawer(false)}>Cancel</Button>
@@ -155,8 +193,12 @@ export function DisplayStockPage() {
               variant="primary"
               loading={allocateMutation.isPending}
               onClick={() => {
-                if (!sku) {
-                  toast.error('Select a footwear SKU')
+                if (!variantId || !fromLocationId || !displayLocationId) {
+                  toast.error('Select variant, source rack, and display location')
+                  return
+                }
+                if (fromLocationId === displayLocationId) {
+                  toast.error('Source and display locations must be different')
                   return
                 }
                 allocateMutation.mutate()
@@ -167,42 +209,59 @@ export function DisplayStockPage() {
           </>
         }
       >
-        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
-          <span>From: <strong className="text-slate-900">Main Warehouse</strong></span>
-          <span>→</span>
-          <span>To: <strong className="text-teal-700">{displayLocation}</strong></span>
-        </div>
-
-        <FormField label="Footwear SKU" required>
+        <FormField label="Footwear Variant / SKU" required>
           <SearchableCombobox
-            options={stockVariants.map((v) => ({
-              value: v.sku,
-              label: `${v.sku} — ${v.article_name || v.articleName || 'Footwear'}`,
-              sublabel: `${v.size_label || v.size || 'UK 8'} · Avail: ${v.quantity ?? 0}`,
-            }))}
-            value={sku}
-            onChange={setSku}
-            placeholder="Select footwear SKU…"
+            options={stockVariants
+              .filter((s) => Number(s.quantity ?? 0) > 0)
+              .map((s) => ({
+                value: s.variantId || s.variant_id || s.id,
+                label: `${s.sku} — ${s.article_name || s.articleName || 'Footwear'}`,
+                sublabel: `${s.location_name || 'Warehouse'} · On-hand: ${s.quantity ?? 0}`,
+              }))}
+            value={variantId}
+            onChange={(val) => {
+              setVariantId(val)
+              const matched = stockVariants.find((s) => (s.variantId || s.variant_id || s.id) === val)
+              if (matched?.locationId || matched?.location_id) {
+                setFromLocationId(matched.locationId || matched.location_id)
+              }
+            }}
+            placeholder="Select stocked SKU…"
           />
         </FormField>
 
-        <FormField label="Display shelf">
+        <FormField label="From warehouse location" required>
           <SearchableCombobox
-            options={[
-              { value: 'Front Showcase Window', label: 'Front Showcase Window' },
-              { value: 'Running Wall Aisle', label: 'Running Wall Aisle' },
-              { value: 'Sneaker Island', label: 'Sneaker Island' },
-              { value: 'Clearance Stand', label: 'Clearance Stand' },
-            ]}
-            value={displayLocation}
-            onChange={setDisplayLocation}
+            options={locations.map((l: any) => ({ value: l.id, label: `${l.name} (${l.code}) · ${l.type}` }))}
+            value={fromLocationId}
+            onChange={setFromLocationId}
+            placeholder="Select source rack…"
           />
         </FormField>
 
-        <FormField label="Quantity">
-          <QuantityStepper value={quantity} onChange={setQuantity} min={1} max={10} />
+        <FormField label="To display location" required>
+          <SearchableCombobox
+            options={locations.map((l: any) => ({ value: l.id, label: `${l.name} (${l.code}) · ${l.type}` }))}
+            value={displayLocationId}
+            onChange={setDisplayLocationId}
+            placeholder="Select display counter/shelf…"
+          />
+        </FormField>
+
+        <FormField label="Quantity" required>
+          <QuantityStepper value={quantity} onChange={setQuantity} min={1} max={50} />
         </FormField>
       </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmReturnItem)}
+        onClose={() => setConfirmReturnItem(null)}
+        onConfirm={() => confirmReturnItem && returnMutation.mutate(confirmReturnItem.id)}
+        title="Return display stock to warehouse?"
+        description="This moves the display units back to the original warehouse rack and creates a return stock movement."
+        confirmLabel="Return to Warehouse"
+        loading={returnMutation.isPending}
+      />
     </div>
   )
 }
