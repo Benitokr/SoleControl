@@ -15,31 +15,51 @@ damageRoutes.get('/', requirePermission('inventory.view'), async (req, res, next
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
     const records = await prisma.damageRecord.findMany({ where, orderBy: { createdAt: 'desc' } });
+    for (const r of records as any[]) {
+      if (r.variantId) {
+        r.variant = await prisma.productVariant.findUnique({ where: { id: r.variantId }, include: { size: true, colour: true, article: true } });
+      }
+      if (r.locationId) {
+        r.location = await prisma.location.findUnique({ where: { id: r.locationId } });
+      }
+    }
     res.json({ data: records });
   } catch (err) { next(err); }
 });
 
 damageRoutes.post('/', requirePermission('inventory.create'), async (req, res, next) => {
   try {
-    const { storeId, variantId, locationId, quantity, description, photoUrl } = req.body as {
-      storeId?: string; variantId: string; locationId: string; quantity?: number; description?: string; photoUrl?: string;
+    const { storeId, variantId, locationId, quantity, description, reason, photoUrl } = req.body as {
+      storeId?: string; variantId: string; locationId: string; quantity?: number; description?: string; reason?: string; photoUrl?: string;
     };
-    if (!variantId || !locationId) throw new AppError('variantId and locationId are required', 400, 'VALIDATION_ERROR');
+    const qty = Number(quantity ?? 1);
+    if (!variantId || !locationId || !Number.isInteger(qty) || qty <= 0) {
+      throw new AppError('variantId, locationId, and positive integer quantity are required', 400, 'VALIDATION_ERROR');
+    }
 
-    const qty = quantity || 1;
+    const [variant, location] = await Promise.all([
+      prisma.productVariant.findUnique({ where: { id: variantId } }),
+      prisma.location.findUnique({ where: { id: locationId } }),
+    ]);
+    if (!variant) throw new AppError('Product variant not found', 400, 'INVALID_VARIANT');
+    if (!location) throw new AppError('Location not found', 400, 'INVALID_LOCATION');
+
+    const bal = await prisma.stockBalance.findFirst({ where: { variantId, locationId } });
+    const avail = Number((bal as any)?.quantity || 0);
+    if (avail < qty) {
+      throw new AppError(`Insufficient stock (${avail}) at location to report ${qty} damaged unit(s)`, 400, 'INSUFFICIENT_STOCK');
+    }
+
     const resolvedStore = await resolveStoreId(storeId);
+    const desc = (description || reason || '').trim() || undefined;
 
     const record = await prisma.damageRecord.create({
-      data: { id: randomUUID(), storeId: resolvedStore, variantId, locationId, quantity: qty, status: 'REPORTED', description, photoUrl, createdBy: req.user!.id },
+      data: { id: randomUUID(), storeId: resolvedStore, variantId, locationId, quantity: qty, status: 'REPORTED', description: desc, photoUrl, createdBy: req.user!.id },
     });
 
-    // Reduce stock
-    const bal = await prisma.stockBalance.findFirst({ where: { variantId, locationId } });
-    if (bal) {
-      await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Math.max(0, Number((bal as any).quantity) - qty) } });
-    }
+    await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: avail - qty } });
     await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: resolvedStore, variantId, locationId, type: 'DAMAGE', quantity: -qty, referenceId: record.id, referenceType: 'DAMAGE', actorId: req.user!.id } });
-    await prisma.damageEvent.create({ data: { id: randomUUID(), damageId: record.id, toStatus: 'REPORTED', createdBy: req.user!.id } });
+    await prisma.damageEvent.create({ data: { id: randomUUID(), damageId: record.id, toStatus: 'REPORTED', notes: desc, createdBy: req.user!.id } });
 
     res.status(201).json({ data: record });
   } catch (err) { next(err); }
@@ -50,15 +70,34 @@ async function transitionDamage(req: any, res: any, next: any, toStatus: string)
     const { notes, repairDueDate } = req.body as { notes?: string; repairDueDate?: string };
     const record = await prisma.damageRecord.findUnique({ where: { id: req.params.id } });
     if (!record) throw new AppError('Damage record not found', 404, 'NOT_FOUND');
-    if (['WRITTEN_OFF', 'DISPOSED', 'REPAIRED'].includes(String((record as any).status))) {
-      throw new AppError(`Cannot write off damage record in status ${(record as any).status}`, 400, 'INVALID_STATE');
+
+    const currentStatus = String((record as any).status);
+    if (['WRITTEN_OFF', 'DISPOSED', 'REPAIRED'].includes(currentStatus)) {
+      throw new AppError(`Cannot transition damage record from terminal status ${currentStatus}`, 400, 'INVALID_STATE');
+    }
+    if (currentStatus === toStatus) {
+      throw new AppError(`Damage record is already in status ${toStatus}`, 400, 'INVALID_STATE');
     }
 
     const updateData: Record<string, unknown> = { status: toStatus };
     if (repairDueDate) updateData.repairDueDate = new Date(repairDueDate);
 
+    // If repaired, restore stock back to the original location
+    if (toStatus === 'REPAIRED') {
+      const qty = Number((record as any).quantity || 0);
+      const bal = await prisma.stockBalance.findFirst({ where: { variantId: (record as any).variantId, locationId: (record as any).locationId } });
+      if (bal) {
+        await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Number((bal as any).quantity) + qty } });
+      } else {
+        await prisma.stockBalance.create({ data: { id: randomUUID(), storeId: (record as any).storeId, variantId: (record as any).variantId, locationId: (record as any).locationId, quantity: qty } });
+      }
+      await prisma.stockMovement.create({
+        data: { id: randomUUID(), storeId: (record as any).storeId, variantId: (record as any).variantId, locationId: (record as any).locationId, type: 'DAMAGE_REPAIR_IN', quantity: qty, referenceId: record.id, referenceType: 'DAMAGE', actorId: req.user!.id },
+      });
+    }
+
     await prisma.damageRecord.update({ where: { id: req.params.id }, data: updateData });
-    await prisma.damageEvent.create({ data: { id: randomUUID(), damageId: req.params.id, fromStatus: (record as any).status, toStatus, notes, createdBy: req.user!.id } });
+    await prisma.damageEvent.create({ data: { id: randomUUID(), damageId: req.params.id, fromStatus: currentStatus, toStatus, notes, createdBy: req.user!.id } });
 
     res.json({ data: { status: toStatus } });
   } catch (err) { next(err); }
@@ -77,8 +116,14 @@ damageRoutes.post('/:id/write-off', requirePermission('damaged_goods.approve'), 
       throw new AppError(`Cannot write off damage record in status ${(record as any).status}`, 400, 'INVALID_STATE');
     }
 
+    let computedValue = writeOffValue !== undefined ? Number(writeOffValue) : undefined;
+    if (computedValue === undefined) {
+      const variant = await prisma.productVariant.findUnique({ where: { id: (record as any).variantId } });
+      if (variant) computedValue = Number((record as any).quantity || 0) * Number((variant as any).costPrice || 0);
+    }
+
     let journalPosted = false;
-    if (writeOffValue) {
+    if (computedValue && computedValue > 0) {
       const pglite = getPGlite();
       const lossRes = await pglite.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '6100' LIMIT 1`);
       const stockRes = await pglite.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '1300' LIMIT 1`);
@@ -87,7 +132,7 @@ damageRoutes.post('/:id/write-off', requirePermission('damaged_goods.approve'), 
 
       if (lossAcc?.id && stockAcc?.id) {
         const entryId = randomUUID();
-        const lv = Number(writeOffValue);
+        const lv = Number(computedValue);
         await pglite.query(
           `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","total_debit","total_credit","notes","posted_by","posted_at","created_at","updated_at") VALUES ($1,$2,$3,'DAMAGE',$4,'WRITE_OFF','POSTED',$5,$5,$6,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
           [entryId, (record as any).storeId, `WO-${req.params.id.slice(0, 8)}`, req.params.id, lv, notes || `Write-off: damage ${req.params.id}`, req.user!.id]
@@ -98,10 +143,10 @@ damageRoutes.post('/:id/write-off', requirePermission('damaged_goods.approve'), 
       }
     }
 
-    await prisma.damageRecord.update({ where: { id: req.params.id }, data: { status: 'WRITTEN_OFF', writtenOffValue: writeOffValue, approvedBy: req.user!.id } });
+    await prisma.damageRecord.update({ where: { id: req.params.id }, data: { status: 'WRITTEN_OFF', writtenOffValue: computedValue ?? 0, approvedBy: req.user!.id } });
     await prisma.damageEvent.create({ data: { id: randomUUID(), damageId: req.params.id, fromStatus: (record as any).status, toStatus: 'WRITTEN_OFF', notes, createdBy: req.user!.id } });
 
-    res.json({ data: { status: 'WRITTEN_OFF', journalPosted } });
+    res.json({ data: { status: 'WRITTEN_OFF', writtenOffValue: computedValue ?? 0, journalPosted } });
   } catch (err) { next(err); }
 });
 
@@ -111,6 +156,3 @@ damageRoutes.get('/:id/events', requirePermission('inventory.view'), async (req,
     res.json({ data: events });
   } catch (err) { next(err); }
 });
-
-
-
