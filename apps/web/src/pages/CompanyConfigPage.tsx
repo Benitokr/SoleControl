@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Building2, Receipt, Boxes, Printer, Shield, Save } from 'lucide-react'
+import { Building2, Store, Receipt, Boxes, Printer, Shield, Save, Plus, Pencil, Power } from 'lucide-react'
 import { api } from '../lib/api'
 import { getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, Button, FormField, SearchableCombobox, ErrorState,
-  Skeleton, StatusBadge, inputBaseClass,
+  Skeleton, StatusBadge, Drawer, inputBaseClass,
 } from '../components/ui'
 
-type Tab = 'profile' | 'tax' | 'inventory' | 'print' | 'security'
+type Tab = 'profile' | 'stores' | 'tax' | 'inventory' | 'print' | 'security'
 
 export function CompanyConfigPage() {
   const qc = useQueryClient()
@@ -42,10 +42,31 @@ export function CompanyConfigPage() {
   const [sessionTimeout, setSessionTimeout] = useState('15')
   const [adminSalesEnabled, setAdminSalesEnabled] = useState(true)
 
+  // Stores drawer
+  const [showStoreDrawer, setShowStoreDrawer] = useState(false)
+  const [editingStore, setEditingStore] = useState<any | null>(null)
+  const [storeName, setStoreName] = useState('')
+  const [storeCode, setStoreCode] = useState('')
+  const [storeGstin, setStoreGstin] = useState('')
+  const [storePhone, setStorePhone] = useState('')
+  const [storeAddress, setStoreAddress] = useState('')
+
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['company-profile'],
     queryFn: () => api.get('/company/profile').then((r) => r.data?.data ?? {}),
   })
+
+  const { data: settingsData } = useQuery({
+    queryKey: ['company-settings'],
+    queryFn: () => api.get('/company/settings').then((r) => r.data?.data ?? []),
+  })
+
+  const { data: storesData, isLoading: storesLoading } = useQuery({
+    queryKey: ['company-stores'],
+    queryFn: () => api.get('/company/stores').then((r) => r.data?.data ?? []),
+  })
+
+  const stores: any[] = Array.isArray(storesData) ? storesData : []
 
   useEffect(() => {
     if (data) {
@@ -60,36 +81,108 @@ export function CompanyConfigPage() {
     }
   }, [data])
 
+  useEffect(() => {
+    if (Array.isArray(settingsData)) {
+      const map = new Map<string, any>()
+      for (const s of settingsData) map.set(s.key, s.value)
+      if (map.has('invoice.prefix')) setInvoicePrefix(String(map.get('invoice.prefix')))
+      if (map.has('company.financial_year')) setFinancialYear(String(map.get('company.financial_year')))
+      if (map.has('invoice.rounding_mode')) setRoundingMode(String(map.get('invoice.rounding_mode')))
+      if (map.has('inventory.allow_negative')) setAllowNegativeStock(Boolean(map.get('inventory.allow_negative')))
+      if (map.has('inventory.size_scheme')) setSizeScheme(String(map.get('inventory.size_scheme')))
+      if (map.has('print.receipt_width')) setReceiptWidth(String(map.get('print.receipt_width')))
+      if (map.has('security.session_timeout')) setSessionTimeout(String(map.get('security.session_timeout')))
+      if (map.has('sales.admin_entry_enabled')) setAdminSalesEnabled(Boolean(map.get('sales.admin_entry_enabled')))
+    }
+  }, [settingsData])
+
   const saveMutation = useMutation({
-    mutationFn: () => {
-      return api.put('/company/profile', {
-        name,
-        legalName,
-        logoUrl,
-        gstin,
-        stateName,
-        address,
-        phone,
-        email,
-        invoicePrefix,
-        financialYear,
-        roundingMode,
-        allowNegativeStock,
-        sizeScheme,
-        receiptWidth,
-        adminSalesEnabled,
-      })
+    mutationFn: async () => {
+      if (tab === 'profile') {
+        await api.put('/company/profile', {
+          name: name.trim(),
+          legalName: legalName.trim() || undefined,
+          logoUrl: logoUrl || undefined,
+          gstin: gstin.trim(),
+          address: address.trim() || undefined,
+          phone: phone.trim() || undefined,
+          email: email.trim(),
+        })
+      } else {
+        const pairs: [string, unknown][] =
+          tab === 'tax'
+            ? [
+                ['invoice.prefix', invoicePrefix.trim()],
+                ['company.financial_year', financialYear],
+                ['invoice.rounding_mode', roundingMode],
+              ]
+            : tab === 'inventory'
+              ? [
+                  ['inventory.size_scheme', sizeScheme],
+                  ['inventory.allow_negative', allowNegativeStock],
+                ]
+              : tab === 'print'
+                ? [['print.receipt_width', receiptWidth]]
+                : [
+                    ['security.session_timeout', sessionTimeout],
+                    ['sales.admin_entry_enabled', adminSalesEnabled],
+                  ]
+        await Promise.all(pairs.map(([k, v]) => api.put(`/company/settings/${encodeURIComponent(k)}`, { value: v })))
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['company-profile'] })
+      qc.invalidateQueries({ queryKey: ['company-settings'] })
       setDirty(false)
       toast.success('Company configuration saved')
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to save configuration')),
   })
 
+  const storeSaveMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
+        name: storeName.trim(),
+        code: storeCode.trim().toUpperCase(),
+        gstin: storeGstin.trim() || undefined,
+        phone: storePhone.trim() || undefined,
+        address: storeAddress.trim() || undefined,
+      }
+      return editingStore
+        ? api.put(`/company/stores/${editingStore.id}`, payload)
+        : api.post('/company/stores', payload)
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['company-stores'] })
+      toast.success(editingStore ? 'Store updated' : 'Store created')
+      setShowStoreDrawer(false)
+      setEditingStore(null)
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to save store')),
+  })
+
+  const toggleStoreMutation = useMutation({
+    mutationFn: (s: any) => api.put(`/company/stores/${s.id}`, { isActive: !s.isActive }),
+    onSuccess: (_, s) => {
+      qc.invalidateQueries({ queryKey: ['company-stores'] })
+      toast.success(s.isActive ? 'Store deactivated' : 'Store activated')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update store status')),
+  })
+
+  const openStoreDrawer = (store?: any) => {
+    setEditingStore(store ?? null)
+    setStoreName(store?.name || '')
+    setStoreCode(store?.code || '')
+    setStoreGstin(store?.gstin || '')
+    setStorePhone(store?.phone || '')
+    setStoreAddress(store?.address || '')
+    setShowStoreDrawer(true)
+  }
+
   const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'profile', label: 'Business profile', icon: <Building2 className="w-3.5 h-3.5" /> },
+    { key: 'stores', label: 'Stores', icon: <Store className="w-3.5 h-3.5" /> },
     { key: 'tax', label: 'Tax & invoice', icon: <Receipt className="w-3.5 h-3.5" /> },
     { key: 'inventory', label: 'Inventory rules', icon: <Boxes className="w-3.5 h-3.5" /> },
     { key: 'print', label: 'Print settings', icon: <Printer className="w-3.5 h-3.5" /> },
@@ -234,6 +327,61 @@ export function CompanyConfigPage() {
               </div>
             )}
 
+            {tab === 'stores' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Retail Stores & Branches</h3>
+                    <p className="text-xs text-slate-500">Manage store locations, GSTIN overrides, and active store status.</p>
+                  </div>
+                  <Button variant="primary" size="sm" icon={<Plus className="w-3.5 h-3.5" />} onClick={() => openStoreDrawer()}>
+                    Add Store
+                  </Button>
+                </div>
+
+                {storesLoading ? (
+                  <Skeleton className="h-24 w-full" />
+                ) : stores.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-6 text-center border border-dashed border-slate-200 rounded-lg">
+                    No stores configured yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg">
+                    {stores.map((s) => (
+                      <div key={s.id} className="p-4 flex items-center justify-between gap-4 flex-wrap">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm text-slate-900">{s.name}</span>
+                            <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{s.code}</span>
+                            <StatusBadge status={s.isActive === false ? 'INACTIVE' : 'ACTIVE'} />
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            {s.gstin ? `GSTIN: ${s.gstin}` : 'Uses company GSTIN'}
+                            {s.phone ? ` · ${s.phone}` : ''}
+                            {s.address ? ` · ${s.address}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" variant="outline" icon={<Pencil className="w-3 h-3" />} onClick={() => openStoreDrawer(s)}>
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            icon={<Power className="w-3 h-3" />}
+                            loading={toggleStoreMutation.isPending}
+                            onClick={() => toggleStoreMutation.mutate(s)}
+                          >
+                            {s.isActive === false ? 'Activate' : 'Deactivate'}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {tab === 'tax' && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <FormField label="Invoice prefix">
@@ -349,21 +497,74 @@ export function CompanyConfigPage() {
             )}
           </div>
 
-          <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-            <span className="text-xs text-slate-500">
-              {dirty ? 'You have unsaved changes in this tab.' : 'All changes saved.'}
-            </span>
-            <Button
-              variant="primary"
-              icon={<Save className="w-4 h-4" />}
-              loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate()}
-            >
-              Save Changes
-            </Button>
-          </div>
+          {tab !== 'stores' && (
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+              <span className="text-xs text-slate-500">
+                {dirty ? 'You have unsaved changes in this tab.' : 'All changes saved.'}
+              </span>
+              <Button
+                variant="primary"
+                icon={<Save className="w-4 h-4" />}
+                loading={saveMutation.isPending}
+                onClick={() => saveMutation.mutate()}
+              >
+                Save Changes
+              </Button>
+            </div>
+          )}
         </div>
       )}
+
+      <Drawer
+        open={showStoreDrawer}
+        onClose={() => {
+          setShowStoreDrawer(false)
+          setEditingStore(null)
+        }}
+        title={editingStore ? `Edit Store — ${editingStore.name}` : 'Add Store'}
+        subtitle="Store code must be unique (2–10 characters)."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowStoreDrawer(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={storeSaveMutation.isPending}
+              onClick={() => {
+                if (!storeName.trim() || storeCode.trim().length < 2) {
+                  toast.error('Store name and code (min 2 chars) are required')
+                  return
+                }
+                storeSaveMutation.mutate()
+              }}
+            >
+              {editingStore ? 'Save Store' : 'Create Store'}
+            </Button>
+          </>
+        }
+      >
+        <FormField label="Store name" required>
+          <input type="text" value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="e.g. Forty V Flagship - Anna Nagar" className={inputBaseClass} />
+        </FormField>
+        <FormField label="Store code" required>
+          <input
+            type="text"
+            value={storeCode}
+            onChange={(e) => setStoreCode(e.target.value.toUpperCase())}
+            placeholder="e.g. FV-ANR"
+            className={`${inputBaseClass} font-mono`}
+            disabled={Boolean(editingStore)}
+          />
+        </FormField>
+        <FormField label="Store GSTIN (optional)">
+          <input type="text" value={storeGstin} onChange={(e) => setStoreGstin(e.target.value.toUpperCase())} placeholder="15-digit GSTIN" className={`${inputBaseClass} font-mono`} />
+        </FormField>
+        <FormField label="Phone">
+          <input type="tel" value={storePhone} onChange={(e) => setStorePhone(e.target.value)} placeholder="+91…" className={inputBaseClass} />
+        </FormField>
+        <FormField label="Address">
+          <textarea rows={2} value={storeAddress} onChange={(e) => setStoreAddress(e.target.value)} className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg" />
+        </FormField>
+      </Drawer>
     </div>
   )
 }

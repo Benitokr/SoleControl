@@ -1,22 +1,37 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { HeartHandshake, Plus } from 'lucide-react'
+import { HeartHandshake, Plus, Pencil, Power } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, StatCard, FilterBar, DataTable, StatusBadge, Button,
-  Drawer, FormField, ColumnDef, inputBaseClass,
+  Drawer, FormField, MoneyInput, ColumnDef, inputBaseClass,
 } from '../components/ui'
 
 export function CustomersPage() {
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [showAddDrawer, setShowAddDrawer] = useState(false)
   const [selectedCustomer, setSelectedCustomer] = useState<any | null>(null)
+  const [isEditing, setIsEditing] = useState(false)
+
+  // Add fields
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [address, setAddress] = useState('')
+  const [gstin, setGstin] = useState('')
+  const [creditLimit, setCreditLimit] = useState(0)
+
+  // Edit fields
+  const [editName, setEditName] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [editEmail, setEditEmail] = useState('')
+  const [editAddress, setEditAddress] = useState('')
+  const [editGstin, setEditGstin] = useState('')
+  const [editCreditLimit, setEditCreditLimit] = useState(0)
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['customers'],
@@ -27,14 +42,18 @@ export function CustomersPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return customers
-    return customers.filter(
-      (c) =>
+    return customers.filter((c) => {
+      const isActive = c.isActive !== false && c.is_active !== false
+      if (statusFilter === 'ACTIVE' && !isActive) return false
+      if (statusFilter === 'INACTIVE' && isActive) return false
+      if (!q) return true
+      return (
         String(c.name || '').toLowerCase().includes(q) ||
         String(c.phone || '').toLowerCase().includes(q) ||
         String(c.email || '').toLowerCase().includes(q)
-    )
-  }, [customers, search])
+      )
+    })
+  }, [customers, search, statusFilter])
 
   const totalLtv = customers.reduce((s, c) => s + Number(c.lifetimeValue ?? c.lifetime_value ?? 0), 0)
   const totalCredit = customers.reduce((s, c) => s + Number(c.creditOutstanding ?? c.credit_outstanding ?? 0), 0)
@@ -45,6 +64,9 @@ export function CustomersPage() {
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim() || undefined,
+        address: address.trim() || undefined,
+        gstin: gstin.trim() || undefined,
+        creditLimit: creditLimit > 0 ? creditLimit : undefined,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['customers'] })
@@ -53,9 +75,56 @@ export function CustomersPage() {
       setName('')
       setPhone('')
       setEmail('')
+      setAddress('')
+      setGstin('')
+      setCreditLimit(0)
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to save customer')),
   })
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      api.put(`/customers/${selectedCustomer.id}`, {
+        name: editName.trim(),
+        phone: editPhone.trim(),
+        email: editEmail.trim(),
+        address: editAddress.trim(),
+        gstin: editGstin.trim(),
+        creditLimit: Number(editCreditLimit) || 0,
+      }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['customers'] })
+      toast.success('Customer updated')
+      setSelectedCustomer(res.data?.data ?? selectedCustomer)
+      setIsEditing(false)
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update customer')),
+  })
+
+  const toggleStatusMutation = useMutation({
+    mutationFn: (c: any) => {
+      const isActive = c.isActive !== false && c.is_active !== false
+      return api.post(`/customers/${c.id}/${isActive ? 'deactivate' : 'activate'}`)
+    },
+    onSuccess: (res, c) => {
+      qc.invalidateQueries({ queryKey: ['customers'] })
+      const wasActive = c.isActive !== false && c.is_active !== false
+      toast.success(wasActive ? 'Customer deactivated' : 'Customer activated')
+      setSelectedCustomer(res.data?.data ?? null)
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update customer status')),
+  })
+
+  const openCustomerDrawer = (c: any) => {
+    setSelectedCustomer(c)
+    setIsEditing(false)
+    setEditName(c.name || '')
+    setEditPhone(c.phone || '')
+    setEditEmail(c.email || '')
+    setEditAddress(c.address || '')
+    setEditGstin(c.gstin || '')
+    setEditCreditLimit(Number(c.creditLimit ?? c.credit_limit ?? 0))
+  }
 
   const columns: ColumnDef<any>[] = [
     {
@@ -125,7 +194,17 @@ export function CustomersPage() {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search by phone number or customer name…"
-        onReset={() => setSearch('')}
+        chips={[
+          { key: 'ALL', label: 'All', count: customers.length },
+          { key: 'ACTIVE', label: 'Active' },
+          { key: 'INACTIVE', label: 'Inactive' },
+        ]}
+        activeChip={statusFilter}
+        onChipChange={(k) => setStatusFilter(k as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+        onReset={() => {
+          setSearch('')
+          setStatusFilter('ALL')
+        }}
       />
 
       <DataTable
@@ -135,7 +214,7 @@ export function CustomersPage() {
         isLoading={isLoading}
         error={error}
         onRetry={refetch}
-        onRowClick={(r) => setSelectedCustomer(r)}
+        onRowClick={openCustomerDrawer}
         exportFilename="solecontrol-customers"
         emptyIcon={<HeartHandshake className="w-6 h-6" />}
         emptyTitle="No customers yet"
@@ -147,7 +226,7 @@ export function CustomersPage() {
         onClose={() => setShowAddDrawer(false)}
         title="Add Customer"
         subtitle="Name and phone number are required."
-        isDirty={Boolean(name || phone)}
+        isDirty={Boolean(name || phone || email || address || gstin || creditLimit > 0)}
         footer={
           <>
             <Button variant="outline" onClick={() => setShowAddDrawer(false)}>Cancel</Button>
@@ -176,13 +255,45 @@ export function CustomersPage() {
         <FormField label="Email">
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Optional" className={inputBaseClass} />
         </FormField>
+        <FormField label="GSTIN">
+          <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="Optional 15-digit GSTIN" className={`${inputBaseClass} font-mono`} />
+        </FormField>
+        <FormField label="Credit limit">
+          <MoneyInput value={creditLimit} onChange={setCreditLimit} />
+        </FormField>
+        <FormField label="Address">
+          <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional billing/delivery address" className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg" />
+        </FormField>
       </Drawer>
 
       <Drawer
         open={!!selectedCustomer}
-        onClose={() => setSelectedCustomer(null)}
+        onClose={() => {
+          setSelectedCustomer(null)
+          setIsEditing(false)
+        }}
         title={selectedCustomer?.name || 'Customer Profile'}
         subtitle={selectedCustomer?.phone}
+        footer={
+          selectedCustomer && isEditing ? (
+            <>
+              <Button variant="outline" onClick={() => setIsEditing(false)}>Cancel</Button>
+              <Button
+                variant="primary"
+                loading={updateMutation.isPending}
+                onClick={() => {
+                  if (!editName.trim() || !editPhone.trim()) {
+                    toast.error('Name and phone are required')
+                    return
+                  }
+                  updateMutation.mutate()
+                }}
+              >
+                Save Changes
+              </Button>
+            </>
+          ) : undefined
+        }
       >
         {selectedCustomer && (
           <div className="space-y-4 text-sm">
@@ -200,10 +311,56 @@ export function CustomersPage() {
                 </p>
               </div>
             </div>
-            <div className="p-3.5 rounded-lg border border-slate-200 space-y-1.5">
-              <p><span className="text-slate-500">Phone:</span> {selectedCustomer.phone || '—'}</p>
-              <p><span className="text-slate-500">Email:</span> {selectedCustomer.email || '—'}</p>
-            </div>
+
+            {isEditing ? (
+              <div className="space-y-3">
+                <FormField label="Full name" required>
+                  <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="Mobile number" required>
+                  <input type="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="Email">
+                  <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="GSTIN">
+                  <input type="text" value={editGstin} onChange={(e) => setEditGstin(e.target.value.toUpperCase())} className={`${inputBaseClass} font-mono`} />
+                </FormField>
+                <FormField label="Credit limit">
+                  <MoneyInput value={editCreditLimit} onChange={setEditCreditLimit} />
+                </FormField>
+                <FormField label="Address">
+                  <textarea rows={2} value={editAddress} onChange={(e) => setEditAddress(e.target.value)} className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg" />
+                </FormField>
+              </div>
+            ) : (
+              <>
+                <div className="p-3.5 rounded-lg border border-slate-200 space-y-1.5">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                    <span className="text-slate-500">Status</span>
+                    <StatusBadge status={selectedCustomer.isActive === false ? 'INACTIVE' : 'ACTIVE'} />
+                  </div>
+                  <p><span className="text-slate-500">Phone:</span> {selectedCustomer.phone || '—'}</p>
+                  <p><span className="text-slate-500">Email:</span> {selectedCustomer.email || '—'}</p>
+                  <p><span className="text-slate-500">GSTIN:</span> <span className="font-mono">{selectedCustomer.gstin || '—'}</span></p>
+                  <p><span className="text-slate-500">Credit limit:</span> {formatINR(selectedCustomer.creditLimit ?? selectedCustomer.credit_limit ?? 0)}</p>
+                  <p><span className="text-slate-500">Address:</span> {selectedCustomer.address || '—'}</p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button variant="outline" icon={<Pencil className="w-3.5 h-3.5" />} onClick={() => setIsEditing(true)}>
+                    Edit Customer
+                  </Button>
+                  <Button
+                    variant={selectedCustomer.isActive === false ? 'primary' : 'outline'}
+                    icon={<Power className="w-3.5 h-3.5" />}
+                    loading={toggleStatusMutation.isPending}
+                    onClick={() => toggleStatusMutation.mutate(selectedCustomer)}
+                  >
+                    {selectedCustomer.isActive === false ? 'Activate' : 'Deactivate'}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </Drawer>

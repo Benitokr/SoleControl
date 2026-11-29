@@ -5,6 +5,18 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
 
+import { z } from 'zod';
+
+const CustomerSchema = z.object({
+  name: z.string().min(2, 'Customer name must be at least 2 characters'),
+  phone: z.string().min(6).optional().or(z.literal('')),
+  email: z.string().email('Invalid email').optional().or(z.literal('')),
+  address: z.string().optional(),
+  gstin: z.string().optional(),
+  creditLimit: z.number().min(0, 'Credit limit cannot be negative').optional(),
+  isActive: z.boolean().optional(),
+});
+
 export const customerRoutes = Router();
 customerRoutes.use(requireAuth);
 
@@ -27,12 +39,22 @@ customerRoutes.get('/', requirePermission('customers.view'), async (req, res, ne
 
 customerRoutes.post('/', requirePermission('customers.create'), async (req, res, next) => {
   try {
-    const { name, phone, email, address, gstin, creditLimit } = req.body as {
-      name: string; phone?: string; email?: string; address?: string; gstin?: string; creditLimit?: number;
-    };
-    if (!name) throw new AppError('name is required', 400, 'VALIDATION_ERROR');
+    const body = CustomerSchema.parse(req.body);
+    if (body.phone) {
+      const existing = await prisma.customer.findFirst({ where: { phone: body.phone.trim() } });
+      if (existing) throw new AppError(`Customer with phone ${body.phone} already exists.`, 409, 'DUPLICATE_CUSTOMER');
+    }
     const customer = await prisma.customer.create({
-      data: { id: randomUUID(), name, phone, email, address, gstin, creditLimit: creditLimit || 0 },
+      data: {
+        id: randomUUID(),
+        name: body.name.trim(),
+        phone: body.phone?.trim() || null,
+        email: body.email?.trim() || null,
+        address: body.address?.trim() || null,
+        gstin: body.gstin?.trim().toUpperCase() || null,
+        creditLimit: body.creditLimit ?? 0,
+        isActive: body.isActive ?? true,
+      },
     });
     res.status(201).json({ data: customer });
   } catch (err) { next(err); }
@@ -49,8 +71,31 @@ customerRoutes.get('/:id', requirePermission('customers.view'), async (req, res,
 
 customerRoutes.put('/:id', requirePermission('customers.edit'), async (req, res, next) => {
   try {
-    const customer = await prisma.customer.update({ where: { id: req.params.id }, data: req.body });
+    const body = CustomerSchema.partial().parse(req.body);
+    const updateData: Record<string, unknown> = {};
+    if (body.name !== undefined) updateData.name = body.name.trim();
+    if (body.phone !== undefined) updateData.phone = body.phone.trim() || null;
+    if (body.email !== undefined) updateData.email = body.email.trim() || null;
+    if (body.address !== undefined) updateData.address = body.address.trim() || null;
+    if (body.gstin !== undefined) updateData.gstin = body.gstin.trim().toUpperCase() || null;
+    if (body.creditLimit !== undefined) updateData.creditLimit = body.creditLimit;
+    if (body.isActive !== undefined) updateData.isActive = body.isActive;
+    const customer = await prisma.customer.update({ where: { id: req.params.id }, data: updateData });
     res.json({ data: customer });
+  } catch (err) { next(err); }
+});
+
+customerRoutes.post('/:id/deactivate', requirePermission('customers.edit'), async (req, res, next) => {
+  try {
+    await prisma.customer.update({ where: { id: req.params.id }, data: { isActive: false } });
+    res.json({ data: { success: true } });
+  } catch (err) { next(err); }
+});
+
+customerRoutes.post('/:id/activate', requirePermission('customers.edit'), async (req, res, next) => {
+  try {
+    await prisma.customer.update({ where: { id: req.params.id }, data: { isActive: true } });
+    res.json({ data: { success: true } });
   } catch (err) { next(err); }
 });
 

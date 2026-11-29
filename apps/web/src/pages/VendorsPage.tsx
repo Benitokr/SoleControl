@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Truck, Plus, IndianRupee } from 'lucide-react'
+import { Truck, Plus, IndianRupee, Pencil, Power } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, getApiErrorMessage } from '../lib/format'
 import {
@@ -12,16 +12,26 @@ import {
 export function VendorsPage() {
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
   const [showAddDrawer, setShowAddDrawer] = useState(false)
   const [selectedVendor, setSelectedVendor] = useState<any | null>(null)
-  const [detailTab, setDetailTab] = useState<'profile' | 'payment'>('profile')
+  const [detailTab, setDetailTab] = useState<'profile' | 'edit' | 'payment'>('profile')
 
   // Add vendor fields
   const [name, setName] = useState('')
+  const [contactPerson, setContactPerson] = useState('')
   const [gstin, setGstin] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [address, setAddress] = useState('')
+
+  // Edit vendor fields
+  const [editName, setEditName] = useState('')
+  const [editContactPerson, setEditContactPerson] = useState('')
+  const [editGstin, setEditGstin] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [editEmail, setEmailEdit] = useState('')
+  const [editAddress, setEditAddress] = useState('')
 
   // Record payment fields
   const [payAmount, setPayAmount] = useState(0)
@@ -36,14 +46,19 @@ export function VendorsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return vendors
-    return vendors.filter(
-      (v) =>
+    return vendors.filter((v) => {
+      const isActive = v.isActive !== false && v.is_active !== false
+      if (statusFilter === 'ACTIVE' && !isActive) return false
+      if (statusFilter === 'INACTIVE' && isActive) return false
+      if (!q) return true
+      return (
         String(v.name || '').toLowerCase().includes(q) ||
         String(v.gstin || '').toLowerCase().includes(q) ||
-        String(v.phone || '').toLowerCase().includes(q)
-    )
-  }, [vendors, search])
+        String(v.phone || '').toLowerCase().includes(q) ||
+        String(v.contactPerson || '').toLowerCase().includes(q)
+      )
+    })
+  }, [vendors, search, statusFilter])
 
   const totalPayables = vendors.reduce((s, v) => s + Number(v.balance ?? 0), 0)
 
@@ -51,6 +66,7 @@ export function VendorsPage() {
     mutationFn: () =>
       api.post('/vendors', {
         name: name.trim(),
+        contactPerson: contactPerson.trim() || undefined,
         gstin: gstin.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
@@ -61,12 +77,46 @@ export function VendorsPage() {
       toast.success('Vendor added')
       setShowAddDrawer(false)
       setName('')
+      setContactPerson('')
       setGstin('')
       setPhone('')
       setEmail('')
       setAddress('')
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to add vendor')),
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      api.put(`/vendors/${selectedVendor.id}`, {
+        name: editName.trim(),
+        contactPerson: editContactPerson.trim() || null,
+        gstin: editGstin.trim() || null,
+        phone: editPhone.trim() || null,
+        email: editEmail.trim() || null,
+        address: editAddress.trim() || null,
+      }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['vendors'] })
+      toast.success('Vendor updated')
+      setSelectedVendor(res.data?.data ?? selectedVendor)
+      setDetailTab('profile')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update vendor')),
+  })
+
+  const toggleStatusMutation = useMutation({
+    mutationFn: (v: any) => {
+      const isActive = v.isActive !== false && v.is_active !== false
+      return api.post(`/vendors/${v.id}/${isActive ? 'deactivate' : 'activate'}`)
+    },
+    onSuccess: (_res, v) => {
+      qc.invalidateQueries({ queryKey: ['vendors'] })
+      const wasActive = v.isActive !== false && v.is_active !== false
+      toast.success(wasActive ? 'Vendor deactivated' : 'Vendor activated')
+      setSelectedVendor((prev: any) => (prev ? { ...prev, isActive: !wasActive, is_active: !wasActive } : null))
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update vendor status')),
   })
 
   const paymentMutation = useMutation({
@@ -156,7 +206,17 @@ export function VendorsPage() {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search by vendor name, GSTIN, or phone…"
-        onReset={() => setSearch('')}
+        chips={[
+          { key: 'ALL', label: 'All', count: vendors.length },
+          { key: 'ACTIVE', label: 'Active' },
+          { key: 'INACTIVE', label: 'Inactive' },
+        ]}
+        activeChip={statusFilter}
+        onChipChange={(k) => setStatusFilter(k as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+        onReset={() => {
+          setSearch('')
+          setStatusFilter('ALL')
+        }}
       />
 
       <DataTable
@@ -170,6 +230,12 @@ export function VendorsPage() {
           setSelectedVendor(r)
           setDetailTab('profile')
           setPayAmount(Number(r.balance ?? 0))
+          setEditName(r.name || '')
+          setEditContactPerson(r.contactPerson || '')
+          setEditGstin(r.gstin || '')
+          setEditPhone(r.phone || '')
+          setEmailEdit(r.email || '')
+          setEditAddress(r.address || '')
         }}
         exportFilename="solecontrol-vendors"
         emptyIcon={<Truck className="w-6 h-6" />}
@@ -182,7 +248,7 @@ export function VendorsPage() {
         open={showAddDrawer}
         onClose={() => setShowAddDrawer(false)}
         title="Add Vendor"
-        isDirty={Boolean(name || gstin || phone)}
+        isDirty={Boolean(name || contactPerson || gstin || phone)}
         footer={
           <>
             <Button variant="outline" onClick={() => setShowAddDrawer(false)}>Cancel</Button>
@@ -204,6 +270,9 @@ export function VendorsPage() {
       >
         <FormField label="Vendor name" required>
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Nike India Operations Pvt Ltd" className={inputBaseClass} />
+        </FormField>
+        <FormField label="Contact person">
+          <input type="text" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} placeholder="Account manager name" className={inputBaseClass} />
         </FormField>
         <FormField label="GSTIN">
           <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="15-digit GSTIN" className={`${inputBaseClass} font-mono`} />
@@ -239,6 +308,13 @@ export function VendorsPage() {
               </button>
               <button
                 type="button"
+                onClick={() => setDetailTab('edit')}
+                className={detailTab === 'edit' ? 'px-3 py-1 rounded bg-white text-xs font-medium shadow-xs' : 'px-3 py-1 text-xs text-slate-600'}
+              >
+                Edit Details
+              </button>
+              <button
+                type="button"
                 onClick={() => setDetailTab('payment')}
                 className={detailTab === 'payment' ? 'px-3 py-1 rounded bg-white text-xs font-medium shadow-xs' : 'px-3 py-1 text-xs text-slate-600'}
               >
@@ -255,13 +331,68 @@ export function VendorsPage() {
                   </span>
                 </div>
                 <div className="p-4 rounded-lg border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                    <span className="text-slate-500">Status</span>
+                    <StatusBadge status={selectedVendor.isActive === false || selectedVendor.is_active === false ? 'INACTIVE' : 'ACTIVE'} />
+                  </div>
+                  <p><span className="text-slate-500">Contact:</span> {selectedVendor.contactPerson || '—'}</p>
                   <p><span className="text-slate-500">Phone:</span> {selectedVendor.phone || '—'}</p>
                   <p><span className="text-slate-500">Email:</span> {selectedVendor.email || '—'}</p>
                   <p><span className="text-slate-500">Address:</span> {selectedVendor.address || '—'}</p>
                 </div>
-                <Button variant="primary" onClick={() => setDetailTab('payment')}>
-                  Record Payment
-                </Button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button variant="primary" onClick={() => setDetailTab('payment')}>
+                    Record Payment
+                  </Button>
+                  <Button variant="outline" icon={<Pencil className="w-3.5 h-3.5" />} onClick={() => setDetailTab('edit')}>
+                    Edit Vendor
+                  </Button>
+                  <Button
+                    variant={selectedVendor.isActive === false || selectedVendor.is_active === false ? 'primary' : 'outline'}
+                    icon={<Power className="w-3.5 h-3.5" />}
+                    loading={toggleStatusMutation.isPending}
+                    onClick={() => toggleStatusMutation.mutate(selectedVendor)}
+                  >
+                    {selectedVendor.isActive === false || selectedVendor.is_active === false ? 'Activate' : 'Deactivate'}
+                  </Button>
+                </div>
+              </div>
+            ) : detailTab === 'edit' ? (
+              <div className="space-y-3">
+                <FormField label="Vendor name" required>
+                  <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="Contact person">
+                  <input type="text" value={editContactPerson} onChange={(e) => setEditContactPerson(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="GSTIN">
+                  <input type="text" value={editGstin} onChange={(e) => setEditGstin(e.target.value.toUpperCase())} className={`${inputBaseClass} font-mono`} />
+                </FormField>
+                <FormField label="Phone">
+                  <input type="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="Email">
+                  <input type="email" value={editEmail} onChange={(e) => setEmailEdit(e.target.value)} className={inputBaseClass} />
+                </FormField>
+                <FormField label="Address">
+                  <textarea rows={2} value={editAddress} onChange={(e) => setEditAddress(e.target.value)} className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg" />
+                </FormField>
+                <div className="flex items-center gap-2 pt-2">
+                  <Button variant="outline" onClick={() => setDetailTab('profile')}>Cancel</Button>
+                  <Button
+                    variant="primary"
+                    loading={updateMutation.isPending}
+                    onClick={() => {
+                      if (!editName.trim()) {
+                        toast.error('Vendor name is required')
+                        return
+                      }
+                      updateMutation.mutate()
+                    }}
+                  >
+                    Save Changes
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="space-y-4">

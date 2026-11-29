@@ -25,25 +25,35 @@ companyRoutes.get('/profile', requirePermission('company.view'), async (_req, re
 });
 
 const ProfileSchema = z.object({
+  name: z.string().min(2).optional(),
   legalName: z.string().min(2).optional(),
   tradeName: z.string().optional(),
   address: z.string().optional(),
   phone: z.string().optional(),
-  email: z.string().email().optional(),
+  email: z.string().email().optional().or(z.literal('')),
   gstin: z.string().optional(),
   logoUrl: z.string().optional(),
 });
 
 companyRoutes.put('/profile', requirePermission('company.edit'), async (req, res, next) => {
   try {
-    const body = ProfileSchema.parse(req.body);
-    if (body.gstin) validateGstin(body.gstin);
+    const parsed = ProfileSchema.parse(req.body);
+    if (parsed.gstin) validateGstin(parsed.gstin);
+    const data: Record<string, unknown> = {
+      legalName: parsed.legalName,
+      tradeName: parsed.tradeName ?? parsed.name,
+      address: parsed.address,
+      phone: parsed.phone,
+      email: parsed.email || null,
+      gstin: parsed.gstin || null,
+      logoUrl: parsed.logoUrl,
+    };
     const existing = await prisma.companyProfile.findFirst({});
     let profile;
     if (existing) {
-      profile = await prisma.companyProfile.update({ where: { id: existing.id }, data: body });
+      profile = await prisma.companyProfile.update({ where: { id: existing.id }, data });
     } else {
-      profile = await prisma.companyProfile.create({ data: { id: 'default-profile', ...body } });
+      profile = await prisma.companyProfile.create({ data: { id: 'default-profile', ...data } });
     }
     return res.json({ data: profile });
   } catch (err) { next(err); }
@@ -168,8 +178,12 @@ companyRoutes.get('/settings', requirePermission('company.view'), async (req: Re
 
 companyRoutes.put('/settings/:key', requirePermission('company.edit'), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { value } = req.body;
-    const setting = await prisma.setting.update({ where: { key: req.params.key }, data: { value } } as any);
+    const { value, category = 'GENERAL' } = req.body;
+    const setting = await prisma.setting.upsert({
+      where: { key: req.params.key },
+      update: { value },
+      create: { key: req.params.key, value, category },
+    } as any);
     return res.json({ data: setting });
   } catch (err) { next(err); }
 });

@@ -2,12 +2,12 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Database, Plus, LayoutGrid, List, Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { Database, Plus, LayoutGrid, List, Check, ChevronDown, ChevronUp, Pencil, Power } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, formatDateIN, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, FilterBar, DataTable, StatusBadge, Button, Drawer,
-  FormField, inputBaseClass, ColumnDef, EmptyState,
+  FormField, MoneyInput, SearchableCombobox, inputBaseClass, ColumnDef, EmptyState,
 } from '../components/ui'
 import { ArticleCard, ColourSwatch } from '../components/footwear'
 
@@ -28,9 +28,21 @@ export function MastersPage() {
   const [inlineCode, setInlineCode] = useState('')
   const [inlineHex, setInlineHex] = useState('#0D9488')
 
-  // Article detail drawer
+  // Inline edit state for brands/categories
+  const [editingMaster, setEditingMaster] = useState<{ listKey: 'brands' | 'categories'; id: string; name: string; code: string } | null>(null)
+
+  // Article detail drawer & edit
   const [selectedArticle, setSelectedArticle] = useState<any | null>(null)
   const [detailTab, setDetailTab] = useState<'overview' | 'variants' | 'stock' | 'purchases' | 'sales' | 'price'>('overview')
+  const [isEditingArticle, setIsEditingArticle] = useState(false)
+  const [editArtName, setEditArtName] = useState('')
+  const [editArtCode, setEditArtCode] = useState('')
+  const [editArtBrandId, setEditArtBrandId] = useState('')
+  const [editArtCategoryId, setEditArtCategoryId] = useState('')
+  const [editArtHsn, setEditArtHsn] = useState('')
+  const [editArtMrp, setEditArtMrp] = useState(0)
+  const [editArtCost, setEditArtCost] = useState(0)
+  const [editArtSelling, setEditArtSelling] = useState(0)
 
   const { data: articlesData, isLoading, error, refetch } = useQuery({
     queryKey: ['masters', 'articles'],
@@ -128,6 +140,94 @@ export function MastersPage() {
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to add item')),
   })
+
+  const updateMasterMutation = useMutation({
+    mutationFn: (m: { listKey: 'brands' | 'categories'; id: string; name: string; code: string }) =>
+      api.put(`/masters/${m.listKey}/${m.id}`, { name: m.name.trim(), code: m.code.trim().toUpperCase() }),
+    onSuccess: (_res, m) => {
+      qc.invalidateQueries({ queryKey: ['masters', m.listKey] })
+      qc.invalidateQueries({ queryKey: ['masters', 'articles'] })
+      toast.success('Catalog item updated')
+      setEditingMaster(null)
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update item')),
+  })
+
+  const toggleMasterStatusMutation = useMutation({
+    mutationFn: ({ listKey, item }: { listKey: 'brands' | 'categories'; item: any }) => {
+      const isAct = item.isActive !== false && item.is_active !== false
+      return api.post(`/masters/${listKey}/${item.id}/${isAct ? 'deactivate' : 'activate'}`)
+    },
+    onSuccess: (_res, { listKey, item }) => {
+      qc.invalidateQueries({ queryKey: ['masters', listKey] })
+      const wasAct = item.isActive !== false && item.is_active !== false
+      toast.success(wasAct ? 'Deactivated' : 'Activated')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Cannot change status (may have active articles)')),
+  })
+
+  const updateArticleMutation = useMutation({
+    mutationFn: () =>
+      api.put(`/masters/articles/${selectedArticle.id}`, {
+        name: editArtName.trim(),
+        code: editArtCode.trim().toUpperCase(),
+        brandId: editArtBrandId,
+        categoryId: editArtCategoryId,
+        hsn: editArtHsn.trim() || undefined,
+        mrp: Number(editArtMrp),
+        costPrice: Number(editArtCost),
+        sellingPrice: Number(editArtSelling || editArtMrp),
+      }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['masters', 'articles'] })
+      toast.success('Article updated')
+      const updated = res.data?.data
+      if (updated) {
+        setSelectedArticle((prev: any) => ({
+          ...prev,
+          ...updated,
+          code: updated.articleNumber ?? updated.code,
+          hsn: updated.hsnCode ?? updated.hsn,
+          mrp: updated.baseMrp ?? updated.mrp,
+          costPrice: updated.baseCostPrice ?? updated.costPrice,
+          sellingPrice: updated.baseSellingPrice ?? updated.sellingPrice,
+          brandName: updated.brand?.name || prev?.brandName || '—',
+          categoryName: updated.category?.name || prev?.categoryName || '—',
+        }))
+      }
+      setIsEditingArticle(false)
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update article')),
+  })
+
+  const toggleArticleStatusMutation = useMutation({
+    mutationFn: (art: any) => {
+      const isAct = art.isActive !== false && art.is_active !== false
+      return api.post(`/masters/articles/${art.id}/${isAct ? 'deactivate' : 'activate'}`)
+    },
+    onSuccess: (res, art) => {
+      qc.invalidateQueries({ queryKey: ['masters', 'articles'] })
+      const wasAct = art.isActive !== false && art.is_active !== false
+      toast.success(wasAct ? 'Article deactivated' : 'Article activated')
+      const updated = res.data?.data
+      setSelectedArticle((prev: any) => (prev ? { ...prev, isActive: updated?.isActive ?? !wasAct } : null))
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update article status')),
+  })
+
+  const openArticleDrawer = (art: any) => {
+    setSelectedArticle(art)
+    setDetailTab('overview')
+    setIsEditingArticle(false)
+    setEditArtName(art.name || '')
+    setEditArtCode(art.articleNumber || art.code || '')
+    setEditArtBrandId(art.brandId || art.brand?.id || '')
+    setEditArtCategoryId(art.categoryId || art.category?.id || '')
+    setEditArtHsn(art.hsnCode || art.hsn || '6404')
+    setEditArtMrp(Number(art.baseMrp ?? art.mrp ?? 0))
+    setEditArtCost(Number(art.baseCostPrice ?? art.costPrice ?? 0))
+    setEditArtSelling(Number(art.baseSellingPrice ?? art.sellingPrice ?? art.baseMrp ?? art.mrp ?? 0))
+  }
 
   const columns: ColumnDef<any>[] = [
     {
@@ -324,20 +424,81 @@ export function MastersPage() {
                 </div>
               )}
 
-              <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 text-xs">
+              <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 text-xs">
                 {list.length === 0 ? (
                   <p className="text-slate-400 py-3 text-center">Empty list</p>
                 ) : (
-                  list.map((item: any) => (
-                    <div key={item.id || item.name} className="py-1.5 flex items-center justify-between gap-2">
-                      {key === 'colours' ? (
-                        <ColourSwatch name={item.name} hex={item.hex} />
-                      ) : (
-                        <span className="text-slate-800 font-medium truncate">{item.name}</span>
-                      )}
-                      {item.code && <span className="font-mono text-slate-400">{item.code}</span>}
-                    </div>
-                  ))
+                  list.map((item: any) => {
+                    const isEditingThis =
+                      (key === 'brands' || key === 'categories') &&
+                      editingMaster?.listKey === key &&
+                      editingMaster?.id === item.id
+                    const isAct = item.isActive !== false && item.is_active !== false
+                    return isEditingThis ? (
+                      <div key={item.id} className="py-2 space-y-1.5">
+                        <input
+                          type="text"
+                          value={editingMaster.name}
+                          onChange={(e) => setEditingMaster({ ...editingMaster, name: e.target.value })}
+                          className={inputBaseClass}
+                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={editingMaster.code}
+                            onChange={(e) => setEditingMaster({ ...editingMaster, code: e.target.value.toUpperCase() })}
+                            className={`${inputBaseClass} font-mono`}
+                          />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={updateMasterMutation.isPending}
+                            onClick={() => updateMasterMutation.mutate(editingMaster)}
+                          >
+                            Save
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setEditingMaster(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={item.id || item.name} className="py-1.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          {key === 'colours' ? (
+                            <ColourSwatch name={item.name} hex={item.hex} />
+                          ) : (
+                            <span className={`font-medium truncate ${isAct ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                              {item.name}
+                            </span>
+                          )}
+                          {item.code && <span className="font-mono text-slate-400">{item.code}</span>}
+                        </div>
+                        {(key === 'brands' || key === 'categories') && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Edit"
+                              onClick={() =>
+                                setEditingMaster({ listKey: key, id: item.id, name: item.name, code: item.code || '' })
+                              }
+                              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              title={isAct ? 'Deactivate' : 'Activate'}
+                              onClick={() => toggleMasterStatusMutation.mutate({ listKey: key, item })}
+                              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-800"
+                            >
+                              <Power className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })
                 )}
               </div>
             </div>
@@ -437,10 +598,7 @@ export function MastersPage() {
                     sku={art.code}
                     mrp={Number(art.mrp ?? art.selling_price ?? 3999)}
                     stockQty={art.totalStock}
-                    onClick={() => {
-                      setSelectedArticle(art)
-                      setDetailTab('overview')
-                    }}
+                    onClick={() => openArticleDrawer(art)}
                   />
                 ))}
               </div>
@@ -453,10 +611,7 @@ export function MastersPage() {
               isLoading={isLoading}
               error={error}
               onRetry={refetch}
-              onRowClick={(r) => {
-                setSelectedArticle(r)
-                setDetailTab('overview')
-              }}
+              onRowClick={openArticleDrawer}
               exportFilename="solecontrol-articles"
               emptyIcon={<Database className="w-6 h-6" />}
               emptyTitle="No footwear articles yet"
@@ -474,10 +629,37 @@ export function MastersPage() {
       {/* Article Detail Drawer with 6 tabs */}
       <Drawer
         open={!!selectedArticle}
-        onClose={() => setSelectedArticle(null)}
+        onClose={() => {
+          setSelectedArticle(null)
+          setIsEditingArticle(false)
+        }}
         title={selectedArticle?.name || 'Article Details'}
-        subtitle={`${selectedArticle?.brandName || ''} · HSN ${selectedArticle?.hsn || '6404'}`}
+        subtitle={`${selectedArticle?.brandName || ''} · HSN ${selectedArticle?.hsnCode || selectedArticle?.hsn || '6404'}`}
         width="xl"
+        footer={
+          selectedArticle && isEditingArticle ? (
+            <>
+              <Button variant="outline" onClick={() => setIsEditingArticle(false)}>Cancel</Button>
+              <Button
+                variant="primary"
+                loading={updateArticleMutation.isPending}
+                onClick={() => {
+                  if (!editArtName.trim() || !editArtCode.trim()) {
+                    toast.error('Article name and code are required')
+                    return
+                  }
+                  if (editArtMrp <= 0) {
+                    toast.error('MRP must be greater than 0')
+                    return
+                  }
+                  updateArticleMutation.mutate()
+                }}
+              >
+                Save Changes
+              </Button>
+            </>
+          ) : undefined
+        }
       >
         {selectedArticle && (
           <div className="space-y-4 text-sm">
@@ -495,7 +677,10 @@ export function MastersPage() {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setDetailTab(k)}
+                  onClick={() => {
+                    setDetailTab(k)
+                    setIsEditingArticle(false)
+                  }}
                   className={
                     detailTab === k
                       ? 'px-2.5 py-1 rounded bg-white text-xs font-medium text-slate-900 shadow-xs whitespace-nowrap'
@@ -508,26 +693,88 @@ export function MastersPage() {
             </div>
 
             {detailTab === 'overview' && (
-              <div className="grid grid-cols-2 gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
-                <div>
-                  <p className="text-xs text-slate-500">Brand</p>
-                  <p className="font-medium text-slate-900">{selectedArticle.brandName}</p>
+              isEditingArticle ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <FormField label="Article name" required>
+                    <input type="text" value={editArtName} onChange={(e) => setEditArtName(e.target.value)} className={inputBaseClass} />
+                  </FormField>
+                  <FormField label="Article code" required>
+                    <input type="text" value={editArtCode} onChange={(e) => setEditArtCode(e.target.value.toUpperCase())} className={`${inputBaseClass} font-mono`} />
+                  </FormField>
+                  <FormField label="Brand">
+                    <SearchableCombobox
+                      options={brands.map((b: any) => ({ value: b.id, label: b.name }))}
+                      value={editArtBrandId}
+                      onChange={setEditArtBrandId}
+                    />
+                  </FormField>
+                  <FormField label="Category">
+                    <SearchableCombobox
+                      options={categories.map((c: any) => ({ value: c.id, label: c.name }))}
+                      value={editArtCategoryId}
+                      onChange={setEditArtCategoryId}
+                    />
+                  </FormField>
+                  <FormField label="HSN code">
+                    <input type="text" value={editArtHsn} onChange={(e) => setEditArtHsn(e.target.value)} className={`${inputBaseClass} font-mono`} />
+                  </FormField>
+                  <FormField label="Base cost price">
+                    <MoneyInput value={editArtCost} onChange={setEditArtCost} />
+                  </FormField>
+                  <FormField label="Base MRP" required>
+                    <MoneyInput value={editArtMrp} onChange={setEditArtMrp} />
+                  </FormField>
+                  <FormField label="Selling price">
+                    <MoneyInput value={editArtSelling} onChange={setEditArtSelling} />
+                  </FormField>
                 </div>
-                <div>
-                  <p className="text-xs text-slate-500">Category</p>
-                  <p className="font-medium text-slate-900">{selectedArticle.categoryName}</p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200">
+                    <div>
+                      <p className="text-xs text-slate-500">Status</p>
+                      <div className="mt-1">
+                        <StatusBadge status={selectedArticle.is_active === false || selectedArticle.isActive === false ? 'INACTIVE' : 'ACTIVE'} />
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Article code</p>
+                      <p className="font-mono font-medium text-slate-900 mt-1">{selectedArticle.articleNumber || selectedArticle.code || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Brand</p>
+                      <p className="font-medium text-slate-900">{selectedArticle.brandName}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Category</p>
+                      <p className="font-medium text-slate-900">{selectedArticle.categoryName}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Default MRP</p>
+                      <p className="font-semibold tabular-nums">
+                        {formatINR(selectedArticle.baseMrp ?? selectedArticle.mrp ?? selectedArticle.selling_price ?? 0)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Total stock</p>
+                      <p className="font-semibold tabular-nums">{selectedArticle.totalStock} pairs</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button variant="outline" icon={<Pencil className="w-3.5 h-3.5" />} onClick={() => setIsEditingArticle(true)}>
+                      Edit Article
+                    </Button>
+                    <Button
+                      variant={selectedArticle.is_active === false || selectedArticle.isActive === false ? 'primary' : 'outline'}
+                      icon={<Power className="w-3.5 h-3.5" />}
+                      loading={toggleArticleStatusMutation.isPending}
+                      onClick={() => toggleArticleStatusMutation.mutate(selectedArticle)}
+                    >
+                      {selectedArticle.is_active === false || selectedArticle.isActive === false ? 'Activate' : 'Deactivate'}
+                    </Button>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-xs text-slate-500">Default MRP</p>
-                  <p className="font-semibold tabular-nums">
-                    {formatINR(selectedArticle.mrp ?? selectedArticle.selling_price ?? 0)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500">Total stock</p>
-                  <p className="font-semibold tabular-nums">{selectedArticle.totalStock} pairs</p>
-                </div>
-              </div>
+              )
             )}
 
             {(detailTab === 'variants' || detailTab === 'stock') && (

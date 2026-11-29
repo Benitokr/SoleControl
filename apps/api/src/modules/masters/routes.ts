@@ -52,7 +52,11 @@ mastersRoutes.get('/brands/:id/usage', requirePermission('masters.view'), async 
 mastersRoutes.post('/brands', requirePermission('masters.create'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const body = BrandSchema.parse(req.body);
-    const brand = await prisma.brand.create({ data: body });
+    const code = body.code.trim().toUpperCase();
+    const name = body.name.trim();
+    const existing = await prisma.brand.findFirst({ where: { code } } as any);
+    if (existing) throw new AppError(`Brand code ${code} already exists.`, 409, 'DUPLICATE_BRAND');
+    const brand = await prisma.brand.create({ data: { ...body, name, code } });
     return res.status(201).json({ data: brand });
   } catch (err) { next(err); }
 });
@@ -67,9 +71,16 @@ mastersRoutes.put('/brands/:id', requirePermission('masters.edit'), async (req: 
 
 mastersRoutes.post('/brands/:id/deactivate', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const count = await prisma.article.count({ where: { brandId: req.params.id } });
-    if (count > 0) throw new AppError(`Cannot deactivate: ${count} article(s) use this brand.`, 400, 'IN_USE');
+    const count = await prisma.article.count({ where: { brandId: req.params.id, isActive: true } });
+    if (count > 0) throw new AppError(`Cannot deactivate: ${count} active article(s) use this brand.`, 400, 'IN_USE');
     await prisma.brand.update({ where: { id: req.params.id }, data: { isActive: false } } as any);
+    return res.json({ data: { success: true } });
+  } catch (err) { next(err); }
+});
+
+mastersRoutes.post('/brands/:id/activate', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    await prisma.brand.update({ where: { id: req.params.id }, data: { isActive: true } } as any);
     return res.json({ data: { success: true } });
   } catch (err) { next(err); }
 });
@@ -103,7 +114,11 @@ mastersRoutes.get('/categories/:id', requirePermission('masters.view'), async (r
 mastersRoutes.post('/categories', requirePermission('masters.create'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const body = CategorySchema.parse(req.body);
-    return res.status(201).json({ data: await prisma.category.create({ data: body }) });
+    const code = body.code.trim().toUpperCase();
+    const name = body.name.trim();
+    const existing = await prisma.category.findFirst({ where: { code } } as any);
+    if (existing) throw new AppError(`Category code ${code} already exists.`, 409, 'DUPLICATE_CATEGORY');
+    return res.status(201).json({ data: await prisma.category.create({ data: { ...body, name, code } }) });
   } catch (err) { next(err); }
 });
 
@@ -116,9 +131,16 @@ mastersRoutes.put('/categories/:id', requirePermission('masters.edit'), async (r
 
 mastersRoutes.post('/categories/:id/deactivate', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const count = await prisma.article.count({ where: { categoryId: req.params.id } });
-    if (count > 0) throw new AppError(`Cannot deactivate: ${count} article(s) use this category.`, 400, 'IN_USE');
+    const count = await prisma.article.count({ where: { categoryId: req.params.id, isActive: true } });
+    if (count > 0) throw new AppError(`Cannot deactivate: ${count} active article(s) use this category.`, 400, 'IN_USE');
     await prisma.category.update({ where: { id: req.params.id }, data: { isActive: false } } as any);
+    return res.json({ data: { success: true } });
+  } catch (err) { next(err); }
+});
+
+mastersRoutes.post('/categories/:id/activate', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    await prisma.category.update({ where: { id: req.params.id }, data: { isActive: true } } as any);
     return res.json({ data: { success: true } });
   } catch (err) { next(err); }
 });
@@ -299,8 +321,34 @@ mastersRoutes.post('/articles', requirePermission('masters.create'), async (req:
 
 mastersRoutes.put('/articles/:id', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const body = ArticleSchema.partial().parse(req.body);
-    const article = await prisma.article.update({ where: { id: req.params.id }, data: body, include: { brand: true, category: true } } as any);
+    const parsed = ArticleSchema.partial().parse(req.body);
+    const updateData: Record<string, unknown> = {};
+    if (parsed.name !== undefined) updateData.name = parsed.name.trim();
+    if (parsed.articleNumber !== undefined || parsed.code !== undefined) {
+      updateData.articleNumber = (parsed.articleNumber || parsed.code)!.trim().toUpperCase();
+    }
+    if (parsed.brandId !== undefined) updateData.brandId = parsed.brandId;
+    if (parsed.categoryId !== undefined) updateData.categoryId = parsed.categoryId;
+    if (parsed.gender !== undefined) updateData.gender = parsed.gender;
+    if (parsed.hsnCode !== undefined || parsed.hsn !== undefined) updateData.hsnCode = parsed.hsnCode || parsed.hsn;
+    if (parsed.description !== undefined) updateData.description = parsed.description;
+    if (parsed.mrp !== undefined || parsed.baseMrp !== undefined) {
+      const mrp = parsed.mrp ?? parsed.baseMrp!;
+      if (mrp <= 0) throw new AppError('MRP must be greater than 0.', 400, 'INVALID_MRP');
+      updateData.baseMrp = mrp;
+    }
+    if (parsed.costPrice !== undefined || parsed.baseCostPrice !== undefined) {
+      const cost = parsed.costPrice ?? parsed.baseCostPrice!;
+      if (cost < 0) throw new AppError('Cost price cannot be negative.', 400, 'INVALID_COST');
+      updateData.baseCostPrice = cost;
+    }
+    if (parsed.baseSellingPrice !== undefined) {
+      if (parsed.baseSellingPrice < 0) throw new AppError('Selling price cannot be negative.', 400, 'INVALID_PRICE');
+      updateData.baseSellingPrice = parsed.baseSellingPrice;
+    }
+    if (parsed.isActive !== undefined) updateData.isActive = parsed.isActive;
+
+    const article = await prisma.article.update({ where: { id: req.params.id }, data: updateData, include: { brand: true, category: true } } as any);
     return res.json({ data: article });
   } catch (err) { next(err); }
 });
@@ -309,6 +357,39 @@ mastersRoutes.post('/articles/:id/deactivate', requirePermission('masters.edit')
   try {
     await prisma.article.update({ where: { id: req.params.id }, data: { isActive: false } } as any);
     return res.json({ data: { success: true } });
+  } catch (err) { next(err); }
+});
+
+mastersRoutes.post('/articles/:id/activate', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    await prisma.article.update({ where: { id: req.params.id }, data: { isActive: true } } as any);
+    return res.json({ data: { success: true } });
+  } catch (err) { next(err); }
+});
+
+const VariantUpdateSchema = z.object({
+  mrp: z.number().positive('MRP must be greater than 0').optional(),
+  sellingPrice: z.number().min(0).optional(),
+  costPrice: z.number().min(0).optional(),
+  barcode: z.string().min(4).optional(),
+  isActive: z.boolean().optional(),
+});
+
+mastersRoutes.put('/variants/:id', requirePermission('masters.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const body = VariantUpdateSchema.parse(req.body);
+    if (body.barcode) {
+      const dup = await prisma.productVariant.findFirst({ where: { barcode: body.barcode } } as any);
+      if (dup && (dup as any).id !== req.params.id) {
+        throw new AppError(`Barcode ${body.barcode} is already assigned to another SKU.`, 409, 'DUPLICATE_BARCODE');
+      }
+    }
+    const updated = await prisma.productVariant.update({
+      where: { id: req.params.id },
+      data: body,
+      include: { size: true, colour: true, article: true },
+    } as any);
+    return res.json({ data: updated });
   } catch (err) { next(err); }
 });
 

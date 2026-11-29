@@ -10,14 +10,14 @@ vendorRoutes.use(authenticate);
 
 const VendorSchema = z.object({
   name: z.string().min(2),
-  code: z.string().optional(),
-  contactPerson: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().optional(),
-  address: z.string().optional(),
-  gstin: z.string().optional(),
-  pan: z.string().optional(),
-  panNumber: z.string().optional(),
+  code: z.string().nullable().optional(),
+  contactPerson: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  gstin: z.string().nullable().optional(),
+  pan: z.string().nullable().optional(),
+  panNumber: z.string().nullable().optional(),
   balance: z.number().optional().default(0),
   isActive: z.boolean().optional().default(true),
 });
@@ -126,19 +126,38 @@ vendorRoutes.put('/:id', requirePermission('vendors.edit'), async (req: AuthRequ
   try {
     const body = VendorSchema.partial().parse(req.body);
     const db = getPGlite();
-    await db.query(
+    const updRes = await db.query(
       `UPDATE vendors SET
         name = COALESCE($1, name),
         phone = COALESCE($2, phone),
-        gstin = COALESCE($3, gstin),
-        address = COALESCE($4, address),
-        contact_person = COALESCE($5, contact_person),
-        is_active = COALESCE($6, is_active),
+        email = COALESCE($3, email),
+        gstin = COALESCE($4, gstin),
+        pan = COALESCE($5, pan),
+        address = COALESCE($6, address),
+        contact_person = COALESCE($7, contact_person),
+        is_active = COALESCE($8, is_active),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $7`,
-      [body.name, body.phone, body.gstin, body.address, body.contactPerson, body.isActive, req.params.id]
+       WHERE id = $9
+       RETURNING *`,
+      [body.name?.trim(), body.phone, body.email, body.gstin, body.pan || body.panNumber, body.address, body.contactPerson, body.isActive, req.params.id]
     );
-    return res.json({ data: { success: true } });
+    const r = updRes.rows?.[0];
+    if (!r) throw new AppError('Vendor not found.', 404, 'NOT_FOUND');
+    return res.json({
+      data: {
+        id: r.id,
+        name: r.name,
+        code: r.code,
+        contactPerson: r.contact_person ?? '',
+        phone: r.phone ?? '',
+        email: r.email ?? '',
+        gstin: r.gstin ?? '',
+        pan: r.pan ?? '',
+        address: r.address ?? '',
+        balance: Number(r.balance ?? 0),
+        isActive: r.is_active !== false,
+      },
+    });
   } catch (err) { next(err); }
 });
 
@@ -146,6 +165,14 @@ vendorRoutes.post('/:id/deactivate', requirePermission('vendors.edit'), async (r
   try {
     const db = getPGlite();
     await db.query('UPDATE vendors SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1', [req.params.id]);
+    return res.json({ data: { success: true } });
+  } catch (err) { next(err); }
+});
+
+vendorRoutes.post('/:id/activate', requirePermission('vendors.edit'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const db = getPGlite();
+    await db.query('UPDATE vendors SET is_active = true, updated_at = CURRENT_TIMESTAMP WHERE id = $1', [req.params.id]);
     return res.json({ data: { success: true } });
   } catch (err) { next(err); }
 });
