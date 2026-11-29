@@ -6,30 +6,131 @@ import { getPGlite } from '../../lib/db.js';
 export const dashboardRoutes = Router();
 dashboardRoutes.use(requireAuth, requirePermission('dashboard.view'));
 
+function getPeriodInterval(period?: string): { sqlFilter: string; days: number } {
+  if (period === '30d') {
+    return { sqlFilter: `created_at >= CURRENT_DATE - INTERVAL '29 days'`, days: 30 };
+  }
+  if (period === '7d') {
+    return { sqlFilter: `created_at >= CURRENT_DATE - INTERVAL '6 days'`, days: 7 };
+  }
+  return { sqlFilter: `DATE(created_at) = CURRENT_DATE`, days: 1 };
+}
+
 // 1. Core KPIs — strictly computed from real PostgreSQL tables (zero hardcoded fallbacks)
-dashboardRoutes.get('/kpis', async (_req, res, next) => {
+dashboardRoutes.get('/kpis', async (req, res, next) => {
   try {
     const pglite = getPGlite();
-    const [salesRes, stockRes, valRes, lowRes, purchaseRes, vendorRes, custRes, displayRes, damageRes] = await Promise.all([
-      pglite.query(`SELECT COALESCE(SUM(total_amount),0) as today_sales, COUNT(*) as today_txns FROM sales WHERE DATE(created_at)=CURRENT_DATE AND status NOT IN ('VOID','CANCELLED')`),
-      pglite.query(`SELECT COALESCE(SUM(quantity),0) as total_stock FROM stock_balances WHERE quantity > 0`),
-      pglite.query(`SELECT COALESCE(SUM(sb.quantity * pv.cost_price),0) as cost_val, COALESCE(SUM(sb.quantity * pv.mrp),0) as mrp_val FROM stock_balances sb JOIN product_variants pv ON pv.id = sb.variant_id WHERE sb.quantity > 0`),
-      pglite.query(`SELECT COUNT(*) as low_cnt FROM stock_balances WHERE quantity > 0 AND quantity <= 5`),
-      pglite.query(`SELECT COUNT(*) as pending, COALESCE(SUM(total_amount), 0) as pending_val FROM purchases WHERE status='DRAFT'`),
+    const period = String(req.query.period || 'today');
+    const storeId = req.query.storeId && req.query.storeId !== 'ALL' ? String(req.query.storeId) : null;
+    const { sqlFilter } = getPeriodInterval(period);
+
+    const salesParams: any[] = [];
+    let salesStoreClause = '';
+    if (storeId) {
+      salesParams.push(storeId);
+      salesStoreClause = ` AND store_id = $${salesParams.length}`;
+    }
+
+    const stockParams: any[] = [];
+    let stockStoreClause = '';
+    if (storeId) {
+      stockParams.push(storeId);
+      stockStoreClause = ` AND store_id = $${stockParams.length}`;
+    }
+
+    const sbAliasStoreClause = storeId ? ` AND sb.store_id = $1` : '';
+
+    const [
+      salesRes,
+      stockRes,
+      valRes,
+      lowRes,
+      outOfStockRes,
+      activeSkuRes,
+      purchaseRes,
+      poRes,
+      recentPurchasesRes,
+      vendorRes,
+      custRes,
+      displayRes,
+      damageRes,
+    ] = await Promise.all([
+      pglite.query(
+        `SELECT COALESCE(SUM(total_amount),0) as period_sales, COUNT(*) as period_txns
+         FROM sales
+         WHERE ${sqlFilter} AND status NOT IN ('VOID','CANCELLED')${salesStoreClause}`,
+        salesParams
+      ),
+      pglite.query(
+        `SELECT COALESCE(SUM(quantity),0) as total_stock FROM stock_balances WHERE quantity > 0${stockStoreClause}`,
+        stockParams
+      ),
+      pglite.query(
+        `SELECT COALESCE(SUM(sb.quantity * pv.cost_price),0) as cost_val,
+                COALESCE(SUM(sb.quantity * pv.mrp),0) as mrp_val
+         FROM stock_balances sb
+         JOIN product_variants pv ON pv.id = sb.variant_id
+         WHERE sb.quantity > 0${sbAliasStoreClause}`,
+        stockParams
+      ),
+      pglite.query(
+        `SELECT COUNT(*) as low_cnt FROM stock_balances WHERE quantity > 0 AND quantity <= 5${stockStoreClause}`,
+        stockParams
+      ),
+      pglite.query(
+        `SELECT COUNT(*) as oos_cnt FROM (
+           SELECT pv.id, COALESCE(SUM(sb.quantity), 0) as qty
+           FROM product_variants pv
+           LEFT JOIN stock_balances sb ON sb.variant_id = pv.id${storeId ? ' AND sb.store_id = $1' : ''}
+           WHERE pv.is_active = true
+           GROUP BY pv.id
+           HAVING COALESCE(SUM(sb.quantity), 0) <= 0
+         ) t`,
+        stockParams
+      ).catch(() => ({ rows: [{ oos_cnt: 0 }] })),
+      pglite.query(`SELECT COUNT(*) as sku_cnt FROM product_variants WHERE is_active = true`).catch(() => ({ rows: [{ sku_cnt: 0 }] })),
+      pglite.query(
+        `SELECT COUNT(*) as pending, COALESCE(SUM(total_amount), 0) as pending_val
+         FROM purchases WHERE status='DRAFT'${stockStoreClause}`,
+        stockParams
+      ),
+      pglite.query(
+        `SELECT COUNT(*) as po_cnt, COALESCE(SUM(total_amount), 0) as po_val
+         FROM purchase_orders WHERE status IN ('ORDERED','PARTIALLY_RECEIVED')${stockStoreClause}`,
+        stockParams
+      ).catch(() => ({ rows: [{ po_cnt: 0, po_val: 0 }] })),
+      pglite.query(
+        `SELECT p.id, p.document_number, p.bill_number, p.bill_date, p.total_amount, p.status, v.name as vendor_name
+         FROM purchases p
+         LEFT JOIN vendors v ON v.id = p.vendor_id
+         WHERE 1=1${storeId ? ' AND p.store_id = $1' : ''}
+         ORDER BY p.created_at DESC LIMIT 5`,
+        stockParams
+      ).catch(() => ({ rows: [] })),
       pglite.query(`SELECT COALESCE(SUM(balance), 0) as vendor_bal FROM vendors WHERE is_active=true`),
       pglite.query(`SELECT COALESCE(SUM(credit_outstanding), 0) as cust_credit FROM customers WHERE is_active=true`),
-      pglite.query(`SELECT COALESCE(SUM(quantity),0) as disp_qty FROM display_allocations WHERE status='ACTIVE'`).catch(() => ({ rows: [{ disp_qty: 0 }] })),
-      pglite.query(`SELECT COALESCE(SUM(quantity),0) as dmg_qty FROM damage_records WHERE status='REPORTED'`).catch(() => ({ rows: [{ dmg_qty: 0 }] })),
+      pglite.query(
+        `SELECT COALESCE(SUM(quantity),0) as disp_qty FROM display_allocations WHERE status='ACTIVE'${stockStoreClause}`,
+        stockParams
+      ).catch(() => ({ rows: [{ disp_qty: 0 }] })),
+      pglite.query(
+        `SELECT COALESCE(SUM(quantity),0) as dmg_qty FROM damage_records WHERE status='REPORTED'${stockStoreClause}`,
+        stockParams
+      ).catch(() => ({ rows: [{ dmg_qty: 0 }] })),
     ]);
 
-    const todaySales = parseFloat((salesRes.rows[0] as any)?.today_sales || '0');
-    const todayTransactions = parseInt((salesRes.rows[0] as any)?.today_txns || '0', 10);
+    const todaySales = parseFloat((salesRes.rows[0] as any)?.period_sales || '0');
+    const todayTransactions = parseInt((salesRes.rows[0] as any)?.period_txns || '0', 10);
     const totalStock = parseInt((stockRes.rows[0] as any)?.total_stock || '0', 10);
     const inventoryValuation = parseFloat((valRes.rows[0] as any)?.cost_val || '0');
     const inventoryMrpValue = parseFloat((valRes.rows[0] as any)?.mrp_val || '0');
     const lowStockCount = parseInt((lowRes.rows[0] as any)?.low_cnt || '0', 10);
+    const outOfStockCount = parseInt((outOfStockRes.rows[0] as any)?.oos_cnt || '0', 10);
+    const activeSkusCount = parseInt((activeSkuRes.rows[0] as any)?.sku_cnt || '0', 10);
     const pendingPurchases = parseInt((purchaseRes.rows[0] as any)?.pending || '0', 10);
     const pendingPurchasesValue = parseFloat((purchaseRes.rows[0] as any)?.pending_val || '0');
+    const pendingPoCount = parseInt((poRes.rows[0] as any)?.po_cnt || '0', 10);
+    const pendingPoValue = parseFloat((poRes.rows[0] as any)?.po_val || '0');
     const vendorOutstanding = parseFloat((vendorRes.rows[0] as any)?.vendor_bal || '0');
     const customerOutstanding = parseFloat((custRes.rows[0] as any)?.cust_credit || '0');
     const displayStock = parseInt((displayRes.rows[0] as any)?.disp_qty || '0', 10);
@@ -42,6 +143,7 @@ dashboardRoutes.get('/kpis', async (_req, res, next) => {
 
     res.json({
       data: {
+        period,
         todaySales,
         todayTransactions,
         averageBillValue: todayTransactions > 0 ? todaySales / todayTransactions : 0,
@@ -50,8 +152,13 @@ dashboardRoutes.get('/kpis', async (_req, res, next) => {
         displayStock,
         damagedStock,
         lowStockCount,
+        outOfStockCount,
+        activeSkusCount,
         pendingPurchases,
         pendingPurchasesValue,
+        pendingPoCount,
+        pendingPoValue,
+        recentPurchases: recentPurchasesRes.rows || [],
         vendorOutstanding,
         customerOutstanding,
         inventoryValuation,
@@ -64,24 +171,38 @@ dashboardRoutes.get('/kpis', async (_req, res, next) => {
   }
 });
 
-// 2. Analytics (7-day sales trend & payment mode split from real sales)
-dashboardRoutes.get('/analytics', async (_req, res, next) => {
+// 2. Analytics (sales trend & payment mode split from real sales)
+dashboardRoutes.get('/analytics', async (req, res, next) => {
   try {
     const pglite = getPGlite();
+    const period = String(req.query.period || '7d');
+    const storeId = req.query.storeId && req.query.storeId !== 'ALL' ? String(req.query.storeId) : null;
+    const daysBack = period === '30d' ? 29 : 6;
+
+    const params: any[] = [];
+    let storeClause = '';
+    if (storeId) {
+      params.push(storeId);
+      storeClause = ` AND store_id = $1`;
+    }
+    const joinStoreClause = storeId ? ` AND s.store_id = $1` : '';
+
     const [trendRes, payRes] = await Promise.all([
       pglite.query(
         `SELECT TO_CHAR(DATE(created_at), 'DD/MM') as date, COALESCE(SUM(total_amount),0) as amount, COUNT(*) as bills
          FROM sales
-         WHERE created_at >= CURRENT_DATE - INTERVAL '6 days' AND status NOT IN ('VOID','CANCELLED')
+         WHERE created_at >= CURRENT_DATE - INTERVAL '${daysBack} days' AND status NOT IN ('VOID','CANCELLED')${storeClause}
          GROUP BY DATE(created_at)
-         ORDER BY DATE(created_at)`
+         ORDER BY DATE(created_at)`,
+        params
       ),
       pglite.query(
         `SELECT COALESCE(sp.payment_mode, 'UPI') as mode, COALESCE(SUM(sp.amount),0) as amount
          FROM sale_payments sp
          JOIN sales s ON s.id = sp.sale_id
-         WHERE s.status NOT IN ('VOID','CANCELLED')
-         GROUP BY sp.payment_mode`
+         WHERE s.status NOT IN ('VOID','CANCELLED')${joinStoreClause}
+         GROUP BY sp.payment_mode`,
+        params
       ).catch(() => ({ rows: [] })),
     ]);
 
@@ -104,15 +225,23 @@ dashboardRoutes.get('/analytics', async (_req, res, next) => {
 });
 
 // 3. Recent sales
-dashboardRoutes.get('/recent-sales', async (_req, res, next) => {
+dashboardRoutes.get('/recent-sales', async (req, res, next) => {
   try {
     const pglite = getPGlite();
+    const storeId = req.query.storeId && req.query.storeId !== 'ALL' ? String(req.query.storeId) : null;
+    const params: any[] = [];
+    let where = '';
+    if (storeId) {
+      params.push(storeId);
+      where = ` WHERE s.store_id = $1`;
+    }
     const r = await pglite.query(
       `SELECT s.*, c.name as customer_name
        FROM sales s
-       LEFT JOIN customers c ON c.id = s.customer_id
+       LEFT JOIN customers c ON c.id = s.customer_id${where}
        ORDER BY s.created_at DESC
-       LIMIT 10`
+       LIMIT 8`,
+      params
     );
     res.json({ data: r.rows });
   } catch (err) {
@@ -125,10 +254,11 @@ dashboardRoutes.get('/insights', async (_req, res, next) => {
   try {
     const pglite = getPGlite();
     const insights: any[] = [];
-    const [lowRes, draftPurRes, pendingTransRes] = await Promise.all([
+    const [lowRes, draftPurRes, pendingTransRes, dmgRes] = await Promise.all([
       pglite.query(`SELECT COUNT(*) as cnt FROM stock_balances WHERE quantity > 0 AND quantity <= 5`),
       pglite.query(`SELECT COUNT(*) as cnt FROM purchases WHERE status = 'DRAFT'`),
-      pglite.query(`SELECT COUNT(*) as cnt FROM stock_transfers WHERE status IN ('REQUESTED','DISPATCHED')`).catch(() => ({ rows: [{ cnt: 0 }] })),
+      pglite.query(`SELECT COUNT(*) as cnt FROM stock_transfers WHERE status IN ('REQUESTED','DISPATCHED','IN_TRANSIT')`).catch(() => ({ rows: [{ cnt: 0 }] })),
+      pglite.query(`SELECT COALESCE(SUM(quantity),0) as cnt FROM damage_records WHERE status = 'REPORTED'`).catch(() => ({ rows: [{ cnt: 0 }] })),
     ]);
 
     const lowCnt = Number((lowRes.rows[0] as any)?.cnt || 0);
@@ -137,7 +267,7 @@ dashboardRoutes.get('/insights', async (_req, res, next) => {
         id: 'ins-low-stock',
         severity: 'warning',
         type: 'Inventory',
-        title: `${lowCnt} SKUs are at low stock (≤5 pairs)`,
+        title: `${lowCnt} SKUs at low stock (≤5 pairs)`,
         message: 'Review low-stock sizes and raise purchase orders to avoid stockouts.',
         actionText: 'View low stock',
         actionRoute: '/inventory?filter=LOW',
@@ -150,7 +280,7 @@ dashboardRoutes.get('/insights', async (_req, res, next) => {
         id: 'ins-draft-pur',
         severity: 'info',
         type: 'Purchasing',
-        title: `${draftPur} draft purchase bills awaiting goods receipt`,
+        title: `${draftPur} draft purchase bills awaiting inward`,
         message: 'Finalise pending purchase bills to update warehouse stock balances.',
         actionText: 'Review bills',
         actionRoute: '/purchases',
@@ -163,10 +293,23 @@ dashboardRoutes.get('/insights', async (_req, res, next) => {
         id: 'ins-transfers',
         severity: 'info',
         type: 'Transfers',
-        title: `${pendingTrans} stock transfers awaiting dispatch or receipt`,
+        title: `${pendingTrans} transfers awaiting dispatch or receipt`,
         message: 'Confirm receipt of in-transit footwear transfers.',
         actionText: 'Open transfers',
         actionRoute: '/transfers',
+      });
+    }
+
+    const dmgCnt = Number((dmgRes.rows[0] as any)?.cnt || 0);
+    if (dmgCnt > 0) {
+      insights.push({
+        id: 'ins-damage',
+        severity: 'warning',
+        type: 'Damage',
+        title: `${dmgCnt} damaged pairs pending inspection`,
+        message: 'Inspect, repair, or write off reported footwear defects.',
+        actionText: 'Inspect',
+        actionRoute: '/damage',
       });
     }
 
