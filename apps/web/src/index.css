@@ -6,6 +6,7 @@
 :root {
   --color-bg: #F7F8FA;
   --color-surface: #FFFFFF;
+  --color-surface-muted: #F8FAFC;
   --color-border: #E2E8F0;
   --color-text: #0F172A;
   --color-muted: #64748B;
@@ -18,6 +19,9 @@
   --color-warning: #D97706;
   --color-danger: #DC2626;
   --color-info: #0284C7;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-dialog: 16px;
 }
 
 * {

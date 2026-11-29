@@ -148,18 +148,39 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [showPalette, setShowPalette] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showUserMenu, setShowUserMenu] = useState(false)
   const [paletteQuery, setPaletteQuery] = useState('')
   const [activeStoreId, setActiveStoreId] = useState('')
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
 
   const isFullScreenPos = location.pathname === '/sales/pos'
-  const routeMeta = ROUTE_META[location.pathname] || { title: 'SoleControl', group: 'Overview' }
+  const routeMeta = useMemo(() => {
+    const base = ROUTE_META[location.pathname] || { title: 'SoleControl', group: 'Overview' }
+    const params = new URLSearchParams(location.search)
+    const tab = params.get('tab')
+    if (location.pathname === '/purchases' && tab === 'orders') {
+      return { title: 'Purchase Orders', group: 'Purchasing' }
+    }
+    if (location.pathname === '/purchases' && tab === 'overview') {
+      return { title: 'Purchasing Overview', group: 'Purchasing' }
+    }
+    if (location.pathname === '/sales' && tab === 'overview') {
+      return { title: 'Sales Overview', group: 'Sales' }
+    }
+    if (location.pathname === '/inventory' && tab === 'overview') {
+      return { title: 'Inventory Overview', group: 'Inventory' }
+    }
+    return base
+  }, [location.pathname, location.search])
 
-  // Only expand the group containing the active page (Administration collapsed by default unless active)
-  const [expandedGroup, setExpandedGroup] = useState<string>(() => routeMeta.group.toLowerCase())
+  // Expand the group containing the active page (Administration collapsed by default unless active)
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    [routeMeta.group.toLowerCase()]: true,
+  }))
 
   useEffect(() => {
-    setExpandedGroup(routeMeta.group.toLowerCase())
+    const activeId = routeMeta.group.toLowerCase()
+    setOpenGroups((prev) => (prev[activeId] ? prev : { ...prev, [activeId]: true }))
     document.title = `${routeMeta.title} · SoleControl`
   }, [routeMeta.group, routeMeta.title])
 
@@ -231,6 +252,7 @@ export function AppShell() {
 
   useEffect(() => {
     setMobileOpen(false)
+    setShowUserMenu(false)
   }, [location.pathname, location.search])
 
   useEffect(() => {
@@ -247,6 +269,7 @@ export function AppShell() {
         setShowPalette(false)
         setShowShortcuts(false)
         setMobileOpen(false)
+        setShowUserMenu(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -326,14 +349,14 @@ export function AppShell() {
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2" aria-label="Main navigation">
         {visibleGroups.map((group) => {
           const isAlwaysOpen = group.id === 'overview'
-          const isOpen = isAlwaysOpen || expandedGroup === group.id || (collapsed && !isMobile)
+          const isOpen = isAlwaysOpen || Boolean(openGroups[group.id]) || (collapsed && !isMobile)
           return (
             <div key={group.id} className="space-y-0.5">
               {(!collapsed || isMobile) && !isAlwaysOpen && (
                 <button
                   type="button"
-                  onClick={() => setExpandedGroup((cur) => (cur === group.id ? '' : group.id))}
-                  className="w-full px-2.5 py-1.5 flex items-center justify-between text-xs font-medium text-slate-400 hover:text-slate-200 rounded-md"
+                  onClick={() => setOpenGroups((cur) => ({ ...cur, [group.id]: !cur[group.id] }))}
+                  className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400/90 hover:text-slate-200 rounded-md"
                 >
                   <span>{group.title}</span>
                   <ChevronDown
@@ -497,8 +520,9 @@ export function AppShell() {
                 />
               </div>
             ) : (
-              <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 text-xs font-medium text-slate-700">
-                {currentStore.name}
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200/70 text-xs font-medium text-slate-700 max-w-[180px] truncate">
+                <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span className="truncate">{currentStore.name}</span>
               </span>
             )}
 
@@ -530,12 +554,59 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => navigate('/sales/pos')}
-                className="h-9 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
+                className="h-9 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>New Sale</span>
               </button>
             )}
+
+            {/* Header Account Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowUserMenu((v) => !v)}
+                aria-label="Account menu"
+                aria-expanded={showUserMenu}
+                className="h-9 pl-1.5 pr-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-medium text-slate-700 transition-colors"
+              >
+                <span className="w-6 h-6 rounded-full bg-teal-600 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+                  {(user?.name || 'A').slice(0, 1).toUpperCase()}
+                </span>
+                <span className="hidden xl:inline max-w-[110px] truncate">{user?.name || 'Admin'}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:inline" />
+              </button>
+              {showUserMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onMouseDown={() => setShowUserMenu(false)} />
+                  <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl border border-slate-200 shadow-dialog z-50 py-1.5">
+                    <div className="px-3.5 py-2 border-b border-slate-100">
+                      <p className="text-xs font-semibold text-slate-900 truncate">{user?.name || 'Super Administrator'}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{user?.email || ''}</p>
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-medium">
+                        {user?.roleName || 'Super Admin'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setShowUserMenu(false); setShowShortcuts(true) }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Keyboard className="w-3.5 h-3.5 text-slate-400" />
+                      Keyboard shortcuts
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full px-3.5 py-2 text-left text-xs text-red-600 hover:bg-red-50 flex items-center gap-2"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Sign out
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
@@ -587,7 +658,7 @@ export function AppShell() {
             if (e.target === e.currentTarget) setShowPalette(false)
           }}
         >
-          <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-dialog overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center gap-2.5">
               <Search className="w-4 h-4 text-slate-400" />
               <input
@@ -642,7 +713,7 @@ export function AppShell() {
             if (e.target === e.currentTarget) setShowShortcuts(false)
           }}
         >
-          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-dialog overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900">Keyboard Shortcuts</h3>
               <button type="button" onClick={() => setShowShortcuts(false)} className="p-1 text-slate-400 hover:text-slate-600">
