@@ -58,34 +58,40 @@ async function postPurchaseJournal(purchase: any, storeId: string) {
 
 // ─── PURCHASE ROUTES ─────────────────────────────────────────────────────────
 const PurchaseItemSchema = z.object({
-  variantId: z.string(), quantity: z.number().int().min(0),
+  variantId: z.string().min(1), quantity: z.number().int().min(1),
   costPrice: z.number().min(0), mrp: z.number().min(0), sellingPrice: z.number().min(0),
-  taxRate: z.number().default(0), discountAmount: z.number().default(0),
+  taxRate: z.number().min(0).default(0), discountAmount: z.number().min(0).default(0),
   rackLocationId: z.string().optional(),
 });
 
 const CreatePurchaseSchema = z.object({
-  vendorId: z.string(), billDate: z.string(),
+  vendorId: z.string().min(1), billDate: z.string().min(1),
   billNumber: z.string().optional(), class: z.enum(['CLASS_A', 'CLASS_B']).default('CLASS_A'),
-  freight: z.number().default(0), packaging: z.number().default(0), otherExpenses: z.number().default(0),
-  discountAmount: z.number().default(0), landedCostMethod: z.enum(['VALUE', 'QUANTITY', 'EQUAL']).default('VALUE'),
+  freight: z.number().min(0).default(0), packaging: z.number().min(0).default(0), otherExpenses: z.number().min(0).default(0),
+  discountAmount: z.number().min(0).default(0), landedCostMethod: z.enum(['VALUE', 'QUANTITY', 'EQUAL']).default('VALUE'),
   notes: z.string().optional(),
-  items: z.array(PurchaseItemSchema).default([]),
+  items: z.array(PurchaseItemSchema).min(1, 'At least one purchase item is required'),
 });
 
 // List purchases
 purchaseRoutes.get('/', requirePermission('purchases.view'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { page = 1, limit = 20, status, vendorId, class: cls, fromDate, toDate } = req.query as any;
-    const where: any = { storeId: req.user!.storeId };
+    const { page = 1, limit = 50, status, vendorId, class: cls } = req.query as any;
+    const where: any = {};
+    if (req.user?.storeId) where.storeId = req.user.storeId;
     if (status) where.status = status;
     if (vendorId) where.vendorId = vendorId;
     if (cls) where.class = cls;
-    const skip = (+page - 1) * +limit;
+    const skip = (Math.max(1, +page) - 1) * Math.min(100, +limit);
     const [items, total] = await Promise.all([
       prisma.purchase.findMany({ where, skip, take: +limit, orderBy: { createdAt: 'desc' } }),
       prisma.purchase.count({ where }),
     ]);
+    for (const p of items as any[]) {
+      if (p.vendorId && !p.vendor) {
+        p.vendor = await prisma.vendor.findUnique({ where: { id: p.vendorId } });
+      }
+    }
     return res.json({ data: items, meta: { total, page: +page, limit: +limit, totalPages: Math.ceil(total / +limit) } });
   } catch (err) { next(err); }
 });
@@ -153,14 +159,28 @@ purchaseRoutes.get('/:id', requirePermission('purchases.view'), async (req: Auth
     const purchase = await prisma.purchase.findUnique({ where: { id: req.params.id } });
     if (!purchase) throw new AppError('Purchase not found.', 404, 'NOT_FOUND');
     const items = await prisma.purchaseItem.findMany({ where: { purchaseId: req.params.id } });
+    const vendor = (purchase as any).vendorId ? await prisma.vendor.findUnique({ where: { id: (purchase as any).vendorId } }) : null;
     // Enrich items with variant info
     for (const item of items as any[]) {
       const variant = await prisma.productVariant.findUnique({ where: { id: item.variantId }, include: { size: true, colour: true, article: true } });
       item.variant = variant;
     }
-    return res.json({ data: { ...purchase, items } });
+    return res.json({ data: { ...purchase, vendor, items } });
   } catch (err) { next(err); }
 });
+
+async function validatePurchaseRefs(vendorId: string, items: { variantId: string; rackLocationId?: string }[]) {
+  const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
+  if (!vendor) throw new AppError(`Vendor not found: ${vendorId}`, 400, 'INVALID_VENDOR');
+  for (const item of items) {
+    const v = await prisma.productVariant.findUnique({ where: { id: item.variantId } });
+    if (!v) throw new AppError(`Product variant not found: ${item.variantId}`, 400, 'INVALID_VARIANT');
+    if (item.rackLocationId) {
+      const loc = await prisma.location.findUnique({ where: { id: item.rackLocationId } });
+      if (!loc) throw new AppError(`Location not found: ${item.rackLocationId}`, 400, 'INVALID_LOCATION');
+    }
+  }
+}
 
 // Create draft purchase
 purchaseRoutes.post('/', requirePermission('purchases.create'), async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -169,11 +189,13 @@ purchaseRoutes.post('/', requirePermission('purchases.create'), async (req: Auth
     const store = await prisma.store.findFirst({ where: { isActive: true } });
     if (!store) throw new AppError('No active store found.', 400, 'NO_STORE');
 
+    await validatePurchaseRefs(body.vendorId, body.items);
+
     // Calculate totals
     let subtotal = 0, taxAmount = 0;
     const itemsWithTax = body.items.map(item => {
       const lineSubtotal = item.quantity * item.costPrice;
-      const lineTax = lineSubtotal * (item.taxRate / 100);
+      const lineTax = body.class === 'CLASS_A' ? lineSubtotal * (item.taxRate / 100) : 0;
       const lineTaxAmt = Math.round(lineTax * 100) / 100;
       subtotal += lineSubtotal;
       taxAmount += lineTaxAmt;
@@ -181,7 +203,7 @@ purchaseRoutes.post('/', requirePermission('purchases.create'), async (req: Auth
     });
 
     const expenses = body.freight + body.packaging + body.otherExpenses;
-    const totalAmount = subtotal + taxAmount + expenses - body.discountAmount;
+    const totalAmount = Math.max(0, subtotal + taxAmount + expenses - body.discountAmount);
 
     const purchase = await prisma.purchase.create({
       data: {
@@ -220,24 +242,55 @@ purchaseRoutes.put('/:id', requirePermission('purchases.edit'), async (req: Auth
     if ((existing as any).status !== 'DRAFT') throw new AppError('Only DRAFT purchases can be edited.', 400, 'NOT_DRAFT');
 
     const body = CreatePurchaseSchema.partial().parse(req.body);
+    const effectiveVendorId = body.vendorId ?? (existing as any).vendorId;
+    const effectiveClass = body.class ?? (existing as any).class ?? 'CLASS_A';
+    if (body.vendorId || body.items) {
+      await validatePurchaseRefs(effectiveVendorId, body.items || []);
+    }
+
+    const freight = body.freight ?? Number((existing as any).freight ?? 0);
+    const packaging = body.packaging ?? Number((existing as any).packaging ?? 0);
+    const otherExpenses = body.otherExpenses ?? Number((existing as any).otherExpenses ?? 0);
+    const discountAmount = body.discountAmount ?? Number((existing as any).discountAmount ?? 0);
+
+    let subtotal = Number((existing as any).subtotal ?? 0);
+    let taxAmount = Number((existing as any).taxAmount ?? 0);
 
     if (body.items !== undefined) {
       await prisma.purchaseItem.deleteMany({ where: { purchaseId: req.params.id } });
-      let subtotal = 0, taxAmount = 0;
+      subtotal = 0;
+      taxAmount = 0;
       for (const item of body.items) {
-        const lineTaxAmt = Math.round(item.quantity * item.costPrice * (item.taxRate / 100) * 100) / 100;
+        const lineTaxAmt = effectiveClass === 'CLASS_A'
+          ? Math.round(item.quantity * item.costPrice * (item.taxRate / 100) * 100) / 100
+          : 0;
         subtotal += item.quantity * item.costPrice;
         taxAmount += lineTaxAmt;
         await prisma.purchaseItem.create({
           data: { purchaseId: req.params.id, variantId: item.variantId, quantity: item.quantity, costPrice: item.costPrice, mrp: item.mrp, sellingPrice: item.sellingPrice, taxRate: item.taxRate, taxAmount: lineTaxAmt, discountAmount: item.discountAmount, rackLocationId: item.rackLocationId },
         });
       }
-      const expenses = (body.freight || 0) + (body.packaging || 0) + (body.otherExpenses || 0);
-      const totalAmount = subtotal + taxAmount + expenses - (body.discountAmount || 0);
-      await prisma.purchase.update({ where: { id: req.params.id }, data: { subtotal, taxAmount, totalAmount } } as any);
     }
 
-    const updated = await prisma.purchase.update({ where: { id: req.params.id }, data: { billNumber: body.billNumber, notes: body.notes, freight: body.freight, packaging: body.packaging, otherExpenses: body.otherExpenses, discountAmount: body.discountAmount } } as any);
+    const totalAmount = Math.max(0, subtotal + taxAmount + freight + packaging + otherExpenses - discountAmount);
+    const updated = await prisma.purchase.update({
+      where: { id: req.params.id },
+      data: {
+        vendorId: effectiveVendorId,
+        billDate: body.billDate ? new Date(body.billDate) : undefined,
+        billNumber: body.billNumber,
+        class: effectiveClass,
+        landedCostMethod: body.landedCostMethod,
+        notes: body.notes,
+        freight,
+        packaging,
+        otherExpenses,
+        discountAmount,
+        subtotal,
+        taxAmount,
+        totalAmount,
+      },
+    } as any);
     return res.json({ data: updated });
   } catch (err) { next(err); }
 });
@@ -312,27 +365,46 @@ purchaseRoutes.post('/:id/return', requirePermission('purchases.create'), async 
     if ((original as any).status !== 'FINALISED') throw new AppError('Can only return FINALISED purchases.', 400, 'NOT_FINALISED');
 
     const { items, reason } = req.body;
-    // Create return purchase
-    const returnPurchase = await prisma.purchase.create({
-      data: { storeId: (original as any).storeId, vendorId: (original as any).vendorId, billDate: new Date(), class: (original as any).class, status: 'RETURNED', notes: `Return of ${(original as any).documentNumber}. Reason: ${reason}`, totalAmount: 0 },
-    });
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new AppError('At least one return item is required', 400, 'VALIDATION_ERROR');
+    }
 
-    let returnTotal = 0;
-    for (const ri of (items || [])) {
+    // Pre-validate all return lines and available stock BEFORE creating any return rows
+    const preparedReturnLines: { variantId: string; qty: number; origItem: any; targetLocationId: string | null }[] = [];
+    for (const ri of items) {
       const qty = Number(ri.quantity || 0);
-      if (qty <= 0) continue;
+      if (!Number.isInteger(qty) || qty <= 0) {
+        throw new AppError('Return quantity must be a positive integer', 400, 'VALIDATION_ERROR');
+      }
       const origItem = await prisma.purchaseItem.findFirst({ where: { purchaseId: req.params.id, variantId: ri.variantId } } as any);
-      if (!origItem) continue;
+      if (!origItem) {
+        throw new AppError(`Variant ${ri.variantId} was not in original purchase`, 400, 'INVALID_VARIANT');
+      }
       if (qty > Number((origItem as any).quantity)) {
         throw new AppError(`Return quantity (${qty}) exceeds purchased quantity (${(origItem as any).quantity})`, 400, 'VALIDATION_ERROR');
       }
-      const lineTotal = qty * Number((origItem as any).costPrice);
-      returnTotal += lineTotal;
       const origMovement = await prisma.stockMovement.findFirst({ where: { referenceType: 'Purchase', referenceId: req.params.id, variantId: ri.variantId } } as any);
-      const targetLocationId = ri.locationId || (original as any).locationId || (origMovement as any)?.locationId || null;
-      await prisma.purchaseItem.create({ data: { purchaseId: (returnPurchase as any).id, variantId: ri.variantId, quantity: qty, costPrice: (origItem as any).costPrice, mrp: (origItem as any).mrp, sellingPrice: (origItem as any).sellingPrice } } as any);
+      const targetLocationId = ri.locationId || (origItem as any).rackLocationId || (origMovement as any)?.locationId || null;
+      const bal = await prisma.stockBalance.findFirst({ where: { storeId: (original as any).storeId, variantId: ri.variantId, locationId: targetLocationId } } as any);
+      const avail = Number((bal as any)?.quantity || 0);
+      if (avail < qty) {
+        throw new AppError(`Insufficient stock (${avail}) at location to return ${qty} unit(s)`, 400, 'INSUFFICIENT_STOCK');
+      }
+      preparedReturnLines.push({ variantId: ri.variantId, qty, origItem, targetLocationId });
+    }
+
+    // Create return purchase
+    const returnPurchase = await prisma.purchase.create({
+      data: { storeId: (original as any).storeId, vendorId: (original as any).vendorId, billDate: new Date(), class: (original as any).class, status: 'RETURNED', notes: `Return of ${(original as any).documentNumber || (original as any).billNumber || req.params.id}. Reason: ${reason || 'Purchase return'}`, totalAmount: 0 },
+    });
+
+    let returnTotal = 0;
+    for (const line of preparedReturnLines) {
+      const lineTotal = line.qty * Number((line.origItem as any).costPrice);
+      returnTotal += lineTotal;
+      await prisma.purchaseItem.create({ data: { purchaseId: (returnPurchase as any).id, variantId: line.variantId, quantity: line.qty, costPrice: (line.origItem as any).costPrice, mrp: (line.origItem as any).mrp, sellingPrice: (line.origItem as any).sellingPrice } } as any);
       // Reverse stock at the original inward location
-      await adjustStock({ storeId: (original as any).storeId, variantId: ri.variantId, locationId: targetLocationId, delta: -qty, type: 'RETURN_OUT', referenceType: 'PurchaseReturn', referenceId: (returnPurchase as any).id, actorId: req.user!.id });
+      await adjustStock({ storeId: (original as any).storeId, variantId: line.variantId, locationId: line.targetLocationId || undefined, delta: -line.qty, type: 'RETURN_OUT', referenceType: 'PurchaseReturn', referenceId: (returnPurchase as any).id, actorId: req.user!.id });
     }
     // Update totals and vendor balance
     await prisma.purchase.update({ where: { id: (returnPurchase as any).id }, data: { totalAmount: returnTotal } } as any);

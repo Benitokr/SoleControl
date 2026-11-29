@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useMemo, useEffect } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Plus, Trash2, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react'
@@ -41,6 +41,8 @@ function emptyLine(idx = 1): PurchaseArticleLine {
 
 export function PurchaseNewPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const editId = searchParams.get('edit')
   const qc = useQueryClient()
 
   // Header state
@@ -49,6 +51,7 @@ export function PurchaseNewPage() {
   const [billDate, setBillDate] = useState(toISODate(new Date()))
   const [paymentTerms, setPaymentTerms] = useState('NET_30')
   const [purchaseClass, setPurchaseClass] = useState<'A' | 'B'>('A')
+  const [rackLocationId, setRackLocationId] = useState('')
   const [showMoreDetails, setShowMoreDetails] = useState(false)
   const [freight, setFreight] = useState(0)
   const [packaging, setPackaging] = useState(0)
@@ -69,6 +72,16 @@ export function PurchaseNewPage() {
     queryFn: () => api.get('/masters/articles').then((r) => r.data?.data ?? []),
   })
 
+  const { data: variantsData } = useQuery({
+    queryKey: ['masters', 'variants'],
+    queryFn: () => api.get('/masters/variants').then((r) => r.data?.data ?? []),
+  })
+
+  const { data: locationsData } = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => api.get('/locations').then((r) => r.data?.data ?? []),
+  })
+
   const { data: coloursData } = useQuery({
     queryKey: ['masters', 'colours'],
     queryFn: () => api.get('/masters/colours').then((r) => r.data?.data ?? []),
@@ -79,10 +92,59 @@ export function PurchaseNewPage() {
     queryFn: () => api.get('/purchases').then((r) => r.data?.data ?? []),
   })
 
+  const { data: editDraftData } = useQuery({
+    queryKey: ['purchase-detail', editId],
+    queryFn: () => api.get(`/purchases/${editId}`).then((r) => r.data?.data ?? null),
+    enabled: Boolean(editId),
+  })
+
   const vendors: any[] = Array.isArray(vendorsData) ? vendorsData : []
   const articles: any[] = Array.isArray(articlesData) ? articlesData : []
+  const variants: any[] = Array.isArray(variantsData) ? variantsData : []
+  const locations: any[] = Array.isArray(locationsData) ? locationsData : []
   const colours: any[] = Array.isArray(coloursData) ? coloursData : []
   const existingBills: any[] = Array.isArray(existingBillsData) ? existingBillsData : []
+
+  useEffect(() => {
+    if (!editDraftData) return
+    setVendorId(editDraftData.vendorId || '')
+    setVendorBillNo(editDraftData.billNumber || editDraftData.vendorBillNo || '')
+    if (editDraftData.billDate) setBillDate(toISODate(editDraftData.billDate))
+    setPurchaseClass(editDraftData.class === 'CLASS_B' ? 'B' : 'A')
+    setFreight(Number(editDraftData.freight ?? 0))
+    setPackaging(Number(editDraftData.packaging ?? 0))
+    setDiscount(Number(editDraftData.discountAmount ?? 0))
+    setTransportRemarks(editDraftData.notes || '')
+    if (Array.isArray(editDraftData.items) && editDraftData.items.length > 0) {
+      const firstLoc = editDraftData.items[0]?.rackLocationId
+      if (firstLoc) setRackLocationId(firstLoc)
+      const byArt = new Map<string, PurchaseArticleLine>()
+      editDraftData.items.forEach((it: any, idx: number) => {
+        const artId = it.variant?.articleId || it.variant?.article?.id || 'unknown'
+        const artName = it.variant?.article?.name || 'Footwear Article'
+        const sizeName = it.variant?.size?.name || 'UK 8'
+        const colourName = it.variant?.colour?.name || 'Black'
+        const key = `${artId}::${colourName}`
+        if (!byArt.has(key)) {
+          byArt.set(key, {
+            id: `line-${idx}-${Date.now()}`,
+            articleId: artId,
+            articleName: artName,
+            brandName: '',
+            hsn: '6404',
+            gstPct: Number(it.taxRate ?? 12),
+            colour: colourName,
+            costPrice: Number(it.costPrice ?? 0),
+            mrp: Number(it.mrp ?? 0),
+            sizes: { 'UK 6': 0, 'UK 7': 0, 'UK 8': 0, 'UK 9': 0, 'UK 10': 0, 'UK 11': 0 },
+          })
+        }
+        const entry = byArt.get(key)!
+        entry.sizes[sizeName] = (entry.sizes[sizeName] || 0) + Number(it.quantity || 0)
+      })
+      if (byArt.size > 0) setLines(Array.from(byArt.values()))
+    }
+  }, [editDraftData])
 
   // Duplicate bill number warning
   const duplicateBillWarning = useMemo(() => {
@@ -122,60 +184,76 @@ export function PurchaseNewPage() {
     }
   }, [lines, purchaseClass, freight, packaging, discount])
 
-  const buildPayload = (status: 'DRAFT' | 'FINALISED') => {
+  const buildPayload = () => {
     const flattenedItems: any[] = []
+    const missingVariants: string[] = []
     lines.forEach((l) => {
-      const artPrefix = (l.articleName || 'FTW')
-        .replace(/[^A-Za-z0-9]/g, '')
-        .slice(0, 6)
-        .toUpperCase()
-      const colCode = (l.colour || 'BLK').slice(0, 3).toUpperCase()
       DEFAULT_UK_SIZES.forEach((sz) => {
         const qty = Number(l.sizes[sz]) || 0
         if (qty > 0) {
-          const szNum = sz.replace(/[^0-9]/g, '') || sz
+          const matchedVariant =
+            variants.find(
+              (v) =>
+                (v.articleId === l.articleId || v.article?.id === l.articleId) &&
+                String(v.size?.name || v.size_label || '').toLowerCase() === sz.toLowerCase() &&
+                String(v.colour?.name || v.colour_name || '').toLowerCase() === l.colour.toLowerCase()
+            ) ||
+            variants.find(
+              (v) =>
+                (v.articleId === l.articleId || v.article?.id === l.articleId) &&
+                String(v.size?.name || v.size_label || '').toLowerCase() === sz.toLowerCase()
+            ) ||
+            variants.find((v) => v.articleId === l.articleId || v.article?.id === l.articleId)
+
+          if (!matchedVariant?.id) {
+            missingVariants.push(`${l.articleName || 'Article'} (${sz})`)
+            return
+          }
+
           flattenedItems.push({
-            articleId: l.articleId || undefined,
-            articleName: l.articleName || 'Footwear Article',
-            sku: `${artPrefix}-${szNum}-${colCode}`,
-            size: sz,
-            colour: l.colour,
+            variantId: matchedVariant.id,
             quantity: qty,
-            unitCost: l.costPrice,
-            mrp: l.mrp,
-            gstRate: purchaseClass === 'A' ? l.gstPct : 0,
+            costPrice: Number(l.costPrice) || 0,
+            mrp: Number(l.mrp) || 0,
+            sellingPrice: Number(l.mrp) || Number(l.costPrice) || 0,
+            taxRate: purchaseClass === 'A' ? Number(l.gstPct) || 0 : 0,
+            rackLocationId: rackLocationId || undefined,
           })
         }
       })
     })
+    if (missingVariants.length > 0) {
+      throw new Error(`No catalog variant found for: ${missingVariants.slice(0, 3).join(', ')}`)
+    }
     return {
       vendorId,
-      vendorBillNo: vendorBillNo.trim() || `BILL-${Date.now().toString().slice(-6)}`,
+      billNumber: vendorBillNo.trim() || `BILL-${Date.now().toString().slice(-6)}`,
       billDate,
-      paymentTerms,
-      purchaseClass,
-      freight,
-      packaging,
-      discount,
-      notes: transportRemarks,
-      status,
+      class: purchaseClass === 'A' ? 'CLASS_A' : 'CLASS_B',
+      freight: Number(freight) || 0,
+      packaging: Number(packaging) || 0,
+      discountAmount: Number(discount) || 0,
+      notes: transportRemarks.trim() || undefined,
       items: flattenedItems,
-      totalAmount: totals.grandTotal,
     }
   }
 
   const saveMutation = useMutation({
     mutationFn: async ({ mode }: { mode: 'DRAFT' | 'FINALISED' }) => {
-      const payload = buildPayload(mode)
-      const res = await api.post('/purchases', payload)
-      const created = res.data?.data
-      if (mode === 'FINALISED' && created?.id) {
-        await api.post(`/purchases/${created.id}/finalise`, {})
+      const payload = buildPayload()
+      const res = editId
+        ? await api.put(`/purchases/${editId}`, payload)
+        : await api.post('/purchases', payload)
+      const saved = res.data?.data
+      const targetId = editId || saved?.id
+      if (mode === 'FINALISED' && targetId) {
+        await api.post(`/purchases/${targetId}/finalise`, {})
       }
       return res
     },
     onSuccess: (_res, vars) => {
       qc.invalidateQueries({ queryKey: ['purchases'] })
+      qc.invalidateQueries({ queryKey: ['purchase-detail', editId] })
       qc.invalidateQueries({ queryKey: ['inventory-stock'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
       setShowConfirmReceive(false)
@@ -183,11 +261,12 @@ export function PurchaseNewPage() {
         toast.success(`Received ${totals.pairs} pairs into stock`)
         setCompletedNextSteps({ pairs: totals.pairs, total: totals.grandTotal })
       } else {
-        toast.success('Purchase bill saved as draft')
+        toast.success(editId ? 'Purchase draft updated' : 'Purchase bill saved as draft')
         navigate('/purchases')
       }
     },
     onError: (err) => {
+      setShowConfirmReceive(false)
       toast.error(getApiErrorMessage(err, 'Failed to save purchase bill'))
     },
   })
@@ -231,7 +310,7 @@ export function PurchaseNewPage() {
   return (
     <>
       <FullPageForm
-        title="New Purchase Bill / Goods Inward"
+        title={editId ? 'Edit Purchase Draft' : 'New Purchase Bill / Goods Inward'}
         subtitle="Inward footwear stock by article and size run with automatic SKU preview and GST split."
         backLabel="Purchases"
         onCancel={() => navigate('/purchases')}
@@ -288,6 +367,20 @@ export function PurchaseNewPage() {
                   ]}
                   value={purchaseClass}
                   onChange={(v) => setPurchaseClass(v as 'A' | 'B')}
+                />
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <FormField label="Receiving Rack / Location (optional)" helperText="Defaults to store rack if left blank.">
+                <SearchableCombobox
+                  options={[
+                    { value: '', label: 'Auto-assign default store rack' },
+                    ...locations.map((l: any) => ({ value: l.id, label: `${l.name} (${l.code}) · ${l.type}` })),
+                  ]}
+                  value={rackLocationId}
+                  onChange={setRackLocationId}
+                  placeholder="Select receiving rack…"
                 />
               </FormField>
             </div>
