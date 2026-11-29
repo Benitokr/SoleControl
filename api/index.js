@@ -2,21 +2,39 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 let expressApp = null;
+let initDatabaseFn = null;
 let initDbPromise = null;
+let dbReady = false;
 let loadError = null;
 
 try {
   const server = require('../apps/api/dist/server.js');
   expressApp = server.app;
   if (typeof server.initDatabase === 'function') {
-    initDbPromise = server.initDatabase().catch((err) => {
-      loadError = err;
-      console.error('Database initialization failed:', err.message);
-    });
+    initDatabaseFn = server.initDatabase;
+  } else {
+    dbReady = true;
   }
 } catch (err) {
   loadError = err;
   console.error('Failed to load compiled API server:', err.message);
+}
+
+async function ensureDbReady() {
+  if (dbReady) return;
+  if (!initDatabaseFn) return;
+  if (!initDbPromise) {
+    initDbPromise = initDatabaseFn()
+      .then(() => {
+        dbReady = true;
+      })
+      .catch((err) => {
+        initDbPromise = null;
+        console.error('Database initialization failed:', err.message);
+        throw err;
+      });
+  }
+  return initDbPromise;
 }
 
 export default async function handler(req, res) {
@@ -29,17 +47,15 @@ export default async function handler(req, res) {
     });
   }
 
-  if (initDbPromise) {
-    try {
-      await initDbPromise;
-    } catch (err) {
-      return res.status(503).json({
-        error: {
-          code: 'DB_UNAVAILABLE',
-          message: 'Database connection unavailable.',
-        },
-      });
-    }
+  try {
+    await ensureDbReady();
+  } catch (err) {
+    return res.status(503).json({
+      error: {
+        code: 'DB_UNAVAILABLE',
+        message: 'Database connection unavailable.',
+      },
+    });
   }
 
   if (loadError) {

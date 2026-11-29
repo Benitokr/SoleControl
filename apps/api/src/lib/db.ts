@@ -54,31 +54,64 @@ function checkPort(port: number, host: string, timeoutMs: number): Promise<boole
   });
 }
 
+function buildPrismaUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    if (u.hostname.includes('-pooler') && !u.searchParams.has('pgbouncer')) {
+      u.searchParams.set('pgbouncer', 'true');
+    }
+    if (!u.searchParams.has('connect_timeout')) {
+      u.searchParams.set('connect_timeout', '15');
+    }
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 // Initialize Database connection
 export async function initDatabase() {
   const databaseUrl = process.env.DATABASE_URL;
 
   // 1. Direct Cloud PostgreSQL connection (Neon, Supabase, RDS, etc.)
   if (databaseUrl && !databaseUrl.includes('localhost') && !databaseUrl.includes('127.0.0.1')) {
-    try {
-      const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 8000, ssl: { rejectUnauthorized: false } });
-      await client.connect();
-      await client.query('SELECT 1');
-      await client.end();
+    const hostInfo = databaseUrl.split('@')[1]?.split('/')[0] || 'remote-host';
+    const isServerless = Boolean(process.env.VERCEL);
+    const pool = new pg.Pool({
+      connectionString: databaseUrl,
+      ssl: { rejectUnauthorized: false },
+      max: isServerless ? 5 : 10,
+      idleTimeoutMillis: isServerless ? 10000 : 30000,
+      connectionTimeoutMillis: 15000,
+    });
 
-      const hostInfo = databaseUrl.split('@')[1]?.split('/')[0] || 'remote-host';
+    let lastErr: any = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await pool.query('SELECT 1');
+        lastErr = null;
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        logger.warn(`Cloud PostgreSQL attempt ${attempt} failed [${hostInfo}]: ${err.message}`);
+        if (attempt === 1) await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+
+    if (!lastErr) {
       logger.info(`Connected successfully to Cloud PostgreSQL [${hostInfo}]`);
       prismaInstance = new PrismaClient({
-        datasources: { db: { url: databaseUrl } }
+        datasources: { db: { url: buildPrismaUrl(databaseUrl) } }
       });
-      pgPoolInstance = new pg.Pool({ connectionString: databaseUrl, ssl: { rejectUnauthorized: false }, max: 10 });
+      pgPoolInstance = pool;
       dbMode = 'POSTGRES';
       return;
-    } catch (err: any) {
-      logger.error(`Cloud PostgreSQL connection attempt failed: ${err.message}`);
-      if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
-        throw new Error(`Production PostgreSQL unreachable: ${err.message}`);
-      }
+    }
+
+    await pool.end().catch(() => {});
+    logger.error(`Cloud PostgreSQL connection attempt failed: ${lastErr.message}`);
+    if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
+      throw new Error(`Production PostgreSQL unreachable: ${lastErr.message}`);
     }
   }
 
