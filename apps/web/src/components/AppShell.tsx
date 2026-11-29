@@ -308,27 +308,28 @@ export function AppShell() {
   }
 
   const renderSidebarContent = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-[#0F172A] text-slate-300 select-none">
-      {/* Brand header — text wordmark "SoleControl" or uploaded client logo */}
-      <div className="h-14 px-3.5 flex items-center justify-between border-b border-slate-800 shrink-0">
+    <div className="flex flex-col h-full bg-white text-[#24262A] border-r border-[#E6E9E4] select-none">
+      {/* Brand header — Apple-inspired white surface with subtle Sage mark */}
+      <div className="h-14 px-3.5 flex items-center justify-between border-b border-[#E6E9E4] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           {clientLogo ? (
-            <img src={clientLogo} alt="Store logo" className="h-7 w-auto rounded bg-white p-0.5 object-contain shrink-0" />
-          ) : null}
-          {(!collapsed || isMobile) && (
-            <span className="text-base font-semibold tracking-tight text-white truncate">
-              SoleControl
+            <img src={clientLogo} alt="Store logo" className="h-7 w-auto rounded-lg border border-[#E6E9E4] bg-white p-0.5 object-contain shrink-0" />
+          ) : (
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#8DAA91] to-[#557B63] text-white text-xs font-semibold flex items-center justify-center shrink-0 shadow-xs">
+              SC
             </span>
           )}
-          {collapsed && !isMobile && !clientLogo && (
-            <span className="text-sm font-bold text-teal-400">SC</span>
+          {(!collapsed || isMobile) && (
+            <span className="text-[15px] font-semibold tracking-tight text-[#24262A] truncate">
+              SoleControl
+            </span>
           )}
         </div>
         {isMobile ? (
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
+            className="p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#F2F3EF]"
             aria-label="Close navigation"
           >
             <X className="w-4 h-4" />
@@ -337,7 +338,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={toggleCollapse}
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 hidden lg:flex"
+            className="p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#F2F3EF] hidden lg:flex"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -346,17 +347,17 @@ export function AppShell() {
       </div>
 
       {/* Fixed-order collapsible navigation groups */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2" aria-label="Main navigation">
-        {visibleGroups.map((group) => {
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2.5 divide-y divide-[#E6E9E4]/60" aria-label="Main navigation">
+        {visibleGroups.map((group, gIdx) => {
           const isAlwaysOpen = group.id === 'overview'
           const isOpen = isAlwaysOpen || Boolean(openGroups[group.id]) || (collapsed && !isMobile)
           return (
-            <div key={group.id} className="space-y-0.5">
+            <div key={group.id} className={cn('space-y-0.5', gIdx > 0 && 'pt-2.5')}>
               {(!collapsed || isMobile) && !isAlwaysOpen && (
                 <button
                   type="button"
                   onClick={() => setOpenGroups((cur) => ({ ...cur, [group.id]: !cur[group.id] }))}
-                  className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400/90 hover:text-slate-200 rounded-md"
+                  className="w-full px-2.5 py-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#737A75] hover:text-[#24262A] rounded-lg"
                 >
                   <span>{group.title}</span>
                   <ChevronDown
@@ -391,14 +392,16 @@ export function AppShell() {
                         to={item.to}
                         title={collapsed && !isMobile ? item.label : undefined}
                         className={cn(
-                          'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors',
+                          'flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] transition-colors',
                           collapsed && !isMobile && 'justify-center px-2',
                           isActive
-                            ? 'bg-teal-600 text-white'
-                            : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                            ? 'bg-gradient-to-r from-[#EAF1EB] to-[#DCE9DF] text-[#24262A] font-semibold ring-1 ring-[#8DAA91]/35'
+                            : 'text-[#737A75] font-medium hover:bg-[#F2F3EF] hover:text-[#24262A]'
                         )}
                       >
-                        <span className="shrink-0">{item.icon}</span>
+                        <span className={cn('shrink-0', isActive ? 'text-[#557B63]' : 'text-[#737A75]')}>
+                          {item.icon}
+                        </span>
                         {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
                       </NavLink>
                     )
@@ -411,23 +414,23 @@ export function AppShell() {
       </nav>
 
       {/* Footer user card */}
-      <div className="p-3 border-t border-slate-800 shrink-0">
+      <div className="p-3 border-t border-[#E6E9E4] bg-[#F7F5F0]/60 shrink-0">
         {!collapsed || isMobile ? (
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-teal-600 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#8DAA91] to-[#557B63] text-white text-xs font-semibold flex items-center justify-center shrink-0">
                 {(user?.name || 'A').slice(0, 1).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-medium text-white truncate">{user?.name || 'Admin'}</div>
-                <div className="text-[11px] text-slate-400 truncate">{user?.roleName || 'Super Admin'}</div>
+                <div className="text-xs font-semibold text-[#24262A] truncate">{user?.name || 'Admin'}</div>
+                <div className="text-[11px] text-[#737A75] truncate">{user?.roleName || 'Super Admin'}</div>
               </div>
             </div>
             <button
               type="button"
               onClick={handleLogout}
               title="Sign out"
-              className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#E6E9E4]/60 transition-colors"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -437,7 +440,7 @@ export function AppShell() {
             type="button"
             onClick={handleLogout}
             title="Sign out"
-            className="w-full flex justify-center p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
+            className="w-full flex justify-center p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#E6E9E4]/60"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -447,7 +450,7 @@ export function AppShell() {
   )
 
   return (
-    <div className="min-h-screen flex bg-[#F7F8FA] text-slate-900 pb-16 md:pb-0">
+    <div className="min-h-screen flex bg-[#F7F5F0] text-[#24262A] pb-16 md:pb-0">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
@@ -480,21 +483,21 @@ export function AppShell() {
         )}
 
         {/* Top Bar */}
-        <header className="h-14 bg-white border-b border-slate-200 sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="h-14 bg-white/90 backdrop-blur-md border-b border-[#E6E9E4] sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[#737A75] hover:bg-[#F2F3EF]"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline">{routeMeta.group}</span>
-              <span className="text-slate-300 hidden sm:inline">/</span>
-              <span className="font-medium text-slate-800 truncate">{routeMeta.title}</span>
+              <span className="text-[#737A75] hidden sm:inline">{routeMeta.group}</span>
+              <span className="text-[#E6E9E4] hidden sm:inline">/</span>
+              <span className="font-semibold text-[#24262A] truncate">{routeMeta.title}</span>
             </div>
           </div>
 
@@ -502,11 +505,11 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setShowPalette(true)}
-              className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white text-slate-500 text-xs flex items-center gap-2 transition-colors"
+              className="h-9 px-3.5 rounded-full border border-[#E6E9E4] bg-[#F2F3EF] hover:bg-[#EAF1EB]/60 text-[#737A75] text-xs flex items-center gap-2 transition-colors"
             >
-              <Search className="w-3.5 h-3.5 text-slate-400" />
+              <Search className="w-3.5 h-3.5 text-[#737A75]" />
               <span className="hidden md:inline">Search or jump…</span>
-              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-white border border-slate-200 rounded text-slate-500">
+              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-white border border-[#E6E9E4] rounded-full text-[#737A75]">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
             </button>
@@ -520,8 +523,8 @@ export function AppShell() {
                 />
               </div>
             ) : (
-              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200/70 text-xs font-medium text-slate-700 max-w-[180px] truncate">
-                <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F3EF] border border-[#E6E9E4] text-xs font-medium text-[#24262A] max-w-[180px] truncate">
+                <Store className="w-3.5 h-3.5 text-[#557B63] shrink-0" />
                 <span className="truncate">{currentStore.name}</span>
               </span>
             )}
@@ -531,7 +534,7 @@ export function AppShell() {
               onClick={() => setShowShortcuts(true)}
               title="Keyboard shortcuts (?)"
               aria-label="Keyboard shortcuts"
-              className="hidden sm:inline-flex p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+              className="hidden sm:inline-flex p-2 rounded-full text-[#737A75] hover:bg-[#F2F3EF] hover:text-[#24262A]"
             >
               <Keyboard className="w-4 h-4" />
             </button>
@@ -540,11 +543,11 @@ export function AppShell() {
               type="button"
               onClick={() => navigate('/notifications')}
               aria-label="Notifications"
-              className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
+              className="relative p-2 rounded-full text-[#737A75] hover:bg-[#F2F3EF] hover:text-[#24262A] transition-colors"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#557B63] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -554,7 +557,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => navigate('/sales/pos')}
-                className="h-9 px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors shadow-xs"
+                className="h-9 px-4 rounded-full bg-gradient-to-r from-[#8DAA91] to-[#557B63] hover:opacity-95 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-opacity shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>New Sale</span>
@@ -568,31 +571,31 @@ export function AppShell() {
                 onClick={() => setShowUserMenu((v) => !v)}
                 aria-label="Account menu"
                 aria-expanded={showUserMenu}
-                className="h-9 pl-1.5 pr-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-medium text-slate-700 transition-colors"
+                className="h-9 pl-1.5 pr-3 rounded-full border border-[#E6E9E4] bg-white hover:bg-[#F2F3EF] flex items-center gap-2 text-xs font-medium text-[#24262A] transition-colors"
               >
-                <span className="w-6 h-6 rounded-full bg-teal-600 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#8DAA91] to-[#557B63] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
                   {(user?.name || 'A').slice(0, 1).toUpperCase()}
                 </span>
                 <span className="hidden xl:inline max-w-[110px] truncate">{user?.name || 'Admin'}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:inline" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#737A75] hidden sm:inline" />
               </button>
               {showUserMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onMouseDown={() => setShowUserMenu(false)} />
-                  <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-xl border border-slate-200 shadow-dialog z-50 py-1.5">
-                    <div className="px-3.5 py-2 border-b border-slate-100">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{user?.name || 'Super Administrator'}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{user?.email || ''}</p>
-                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-medium">
+                  <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-2xl border border-[#E6E9E4] shadow-dialog z-50 py-1.5">
+                    <div className="px-3.5 py-2 border-b border-[#E6E9E4]">
+                      <p className="text-xs font-semibold text-[#24262A] truncate">{user?.name || 'Super Administrator'}</p>
+                      <p className="text-[11px] text-[#737A75] truncate">{user?.email || ''}</p>
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#EAF1EB] text-[#557B63] text-[10px] font-medium">
                         {user?.roleName || 'Super Admin'}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => { setShowUserMenu(false); setShowShortcuts(true) }}
-                      className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                      className="w-full px-3.5 py-2 text-left text-xs text-[#24262A] hover:bg-[#F2F3EF] flex items-center gap-2"
                     >
-                      <Keyboard className="w-3.5 h-3.5 text-slate-400" />
+                      <Keyboard className="w-3.5 h-3.5 text-[#737A75]" />
                       Keyboard shortcuts
                     </button>
                     <button

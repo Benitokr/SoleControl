@@ -15,11 +15,11 @@ import { formatINR, formatDateIN, formatNumberIN, getApiErrorMessage } from '../
 import { useAuthStore } from '../store/authStore'
 import {
   StatusBadge, Button, SearchableCombobox,
-  Card, CardHeader, CardTitle, CardDescription, CardContent,
   StatCardsSkeleton, ErrorState, EmptyState,
 } from '../components/ui'
 
-const CHART_COLORS = ['#0D9488', '#0284C7', '#D97706', '#059669', '#64748B']
+// Sage + Charcoal + Neutral palette for Donut & Charts
+const SAGE_CHART_COLORS = ['#557B63', '#8DAA91', '#24262A', '#B5C9B8', '#737A75']
 
 const PERIOD_LABELS: Record<'today' | '7d' | '30d', string> = {
   today: 'Today',
@@ -37,11 +37,11 @@ function SalesTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null
   const row = payload[0]?.payload
   return (
-    <div className="bg-slate-900 text-white rounded-lg px-3 py-2 shadow-lg border border-slate-800 text-xs space-y-0.5">
-      <p className="text-slate-400 font-medium">{label}</p>
+    <div className="bg-[#24262A] text-white rounded-xl px-3.5 py-2.5 shadow-lg border border-black/10 text-xs space-y-0.5">
+      <p className="text-[#DCE9DF] font-medium">{label}</p>
       <p className="text-sm font-semibold tabular-nums">{formatINR(row?.amount ?? 0)}</p>
       {row?.bills !== undefined && (
-        <p className="text-[11px] text-teal-300 tabular-nums">
+        <p className="text-[11px] text-[#8DAA91] tabular-nums">
           {formatNumberIN(row.bills)} {Number(row.bills) === 1 ? 'bill' : 'bills'}
         </p>
       )}
@@ -54,40 +54,39 @@ interface KpiTileProps {
   value: string
   subtext: string
   icon: React.ReactNode
-  accent?: 'teal' | 'emerald' | 'amber' | 'rose' | 'slate'
+  tone?: 'sage' | 'warning' | 'danger' | 'neutral'
   onClick?: () => void
 }
 
-function KpiTile({ label, value, subtext, icon, accent = 'slate', onClick }: KpiTileProps) {
-  const iconStyles: Record<string, string> = {
-    teal: 'bg-teal-50 text-teal-700 ring-1 ring-teal-200/70',
-    emerald: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70',
-    amber: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/70',
-    rose: 'bg-red-50 text-red-600 ring-1 ring-red-200/70',
-    slate: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200/70',
+function KpiTile({ label, value, subtext, icon, tone = 'sage', onClick }: KpiTileProps) {
+  const iconTone: Record<string, string> = {
+    sage: 'bg-[#EAF1EB] text-[#557B63]',
+    warning: 'bg-amber-50 text-amber-700',
+    danger: 'bg-red-50 text-red-600',
+    neutral: 'bg-[#F2F3EF] text-[#737A75]',
   }
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group w-full h-full text-left bg-white rounded-xl border border-slate-200/90 shadow-card p-4 flex flex-col justify-between gap-3 hover:border-slate-300 hover:shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+      className="group w-full h-full text-left bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] p-4 sm:p-5 flex flex-col justify-between gap-4 hover:border-[#8DAA91]/70 hover:shadow-[0_8px_20px_rgba(36,38,42,0.05)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#557B63]"
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-tight">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#737A75] leading-snug">
           {label}
         </span>
-        <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${iconStyles[accent]}`}>
+        <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconTone[tone]}`}>
           {icon}
         </span>
       </div>
       <div>
-        <p className="text-xl font-semibold text-slate-900 tabular-nums tracking-tight">
+        <p className="text-2xl font-semibold text-[#24262A] tabular-nums tracking-tight">
           {value}
         </p>
-        <div className="mt-1.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500">
+        <div className="mt-2 pt-2.5 border-t border-[#E6E9E4]/70 flex items-center justify-between gap-1 text-xs text-[#737A75]">
           <span className="truncate">{subtext}</span>
-          <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-600 shrink-0 transition-colors" />
+          <ArrowUpRight className="w-3.5 h-3.5 text-[#737A75]/50 group-hover:text-[#557B63] shrink-0 transition-colors" />
         </div>
       </div>
     </button>
@@ -187,146 +186,149 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Executive Dashboard Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between pb-5 border-b border-slate-200/90">
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
-              {greetingText}
-            </h1>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200/70 text-[11px] font-medium">
-              <Clock className="w-3 h-3" />
-              {PERIOD_LABELS[period]}
-            </span>
-          </div>
-          <p className="text-sm text-slate-500">
-            Executive retail intelligence across sales, footwear stock, purchasing, and payables.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          {stores.length > 1 && (
-            <div className="w-44">
-              <SearchableCombobox
-                options={[
-                  { value: 'ALL', label: 'All stores' },
-                  ...stores.map((s) => ({ value: s.id, label: s.name })),
-                ]}
-                value={storeId}
-                onChange={setStoreId}
-              />
+      {/* 1. Apple-Inspired Executive Hero Header */}
+      <div className="rounded-2xl border border-[#E6E9E4] bg-gradient-to-b from-white to-[#F7F5F0]/70 p-5 sm:p-6 shadow-[0_1px_3px_rgba(36,38,42,0.03)] space-y-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#24262A]">
+                {greetingText}
+              </h1>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#EAF1EB] to-[#DCE9DF] text-[#557B63] text-[11px] font-semibold">
+                <Clock className="w-3 h-3" />
+                {PERIOD_LABELS[period]}
+              </span>
             </div>
-          )}
-
-          <div
-            role="group"
-            aria-label="Date period"
-            className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
-          >
-            {(
-              [
-                ['today', 'Today'],
-                ['7d', '7 days'],
-                ['30d', '30 days'],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setPeriod(k)}
-                className={
-                  period === k
-                    ? 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs'
-                    : 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900'
-                }
-              >
-                {lbl}
-              </button>
-            ))}
+            <p className="text-sm text-[#737A75]">
+              Calm, real-time overview of store revenue, footwear inventory, purchasing, and payables.
+            </p>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefreshAll}
-            loading={fetchingKpis}
-            aria-label="Refresh dashboard"
-            icon={<RefreshCw className="w-3.5 h-3.5" />}
-          >
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {stores.length > 1 && (
+              <div className="w-44">
+                <SearchableCombobox
+                  options={[
+                    { value: 'ALL', label: 'All stores' },
+                    ...stores.map((s) => ({ value: s.id, label: s.name })),
+                  ]}
+                  value={storeId}
+                  onChange={setStoreId}
+                />
+              </div>
+            )}
 
-          {hasPermission('purchases.create') && (
-            <Button
-              variant="outline"
-              size="md"
-              icon={<Plus className="w-4 h-4" />}
-              onClick={() => navigate('/purchases/new')}
+            <div
+              role="group"
+              aria-label="Date period"
+              className="inline-flex items-center rounded-full bg-[#F2F3EF] p-1 border border-[#E6E9E4]"
             >
-              New Purchase
-            </Button>
+              {(
+                [
+                  ['today', 'Today'],
+                  ['7d', '7 days'],
+                  ['30d', '30 days'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setPeriod(k)}
+                  className={
+                    period === k
+                      ? 'px-3.5 py-1 rounded-full text-xs font-semibold bg-white text-[#24262A] shadow-xs'
+                      : 'px-3.5 py-1 rounded-full text-xs font-medium text-[#737A75] hover:text-[#24262A]'
+                  }
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              disabled={fetchingKpis}
+              aria-label="Refresh dashboard"
+              className="h-9 px-3.5 rounded-full bg-white border border-[#E6E9E4] hover:bg-[#F2F3EF] text-xs font-medium text-[#24262A] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#737A75] ${fetchingKpis ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+
+            {hasPermission('purchases.create') && (
+              <button
+                type="button"
+                onClick={() => navigate('/purchases/new')}
+                className="h-9 px-4 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs sm:text-sm font-medium text-[#24262A] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-4 h-4 text-[#557B63]" />
+                <span>New Purchase</span>
+              </button>
+            )}
+
+            {hasPermission('sales.create') && (
+              <button
+                type="button"
+                onClick={() => navigate('/sales/pos')}
+                className="h-9 px-4 rounded-full bg-gradient-to-r from-[#8DAA91] to-[#557B63] hover:opacity-95 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 shadow-xs transition-opacity"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>New Sale</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Quick Jump Pills */}
+        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-[#E6E9E4]/70">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#737A75] mr-1">
+            Shortcuts
+          </span>
+          {hasPermission('masters.create') && (
+            <button
+              type="button"
+              onClick={() => navigate('/masters/articles/new')}
+              className="h-7 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] hover:text-[#557B63] text-xs font-medium text-[#24262A] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3 h-3 text-[#557B63]" />
+              Add Article
+            </button>
           )}
-          {hasPermission('sales.create') && (
-            <Button
-              variant="primary"
-              size="md"
-              icon={<ShoppingBag className="w-4 h-4" />}
-              onClick={() => navigate('/sales/pos')}
+          {hasPermission('inventory.view') && (
+            <button
+              type="button"
+              onClick={() => navigate('/inventory')}
+              className="h-7 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] hover:text-[#557B63] text-xs font-medium text-[#24262A] inline-flex items-center gap-1.5 transition-colors"
             >
-              New Sale
-            </Button>
+              <Layers className="w-3 h-3 text-[#737A75]" />
+              Inventory Stock
+            </button>
+          )}
+          {hasPermission('customers.view') && (
+            <button
+              type="button"
+              onClick={() => navigate('/customers')}
+              className="h-7 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] hover:text-[#557B63] text-xs font-medium text-[#24262A] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Users className="w-3 h-3 text-[#737A75]" />
+              Customers
+            </button>
+          )}
+          {hasPermission('reports.view') && (
+            <button
+              type="button"
+              onClick={() => navigate('/reports')}
+              className="h-7 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] hover:text-[#557B63] text-xs font-medium text-[#24262A] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <BarChart3 className="w-3 h-3 text-[#737A75]" />
+              Reports &amp; Exports
+            </button>
           )}
         </div>
       </div>
 
-      {/* 2. Quick Actions Command Strip */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-          Quick jump
-        </span>
-        {hasPermission('masters.create') && (
-          <button
-            type="button"
-            onClick={() => navigate('/masters/articles/new')}
-            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5 text-teal-600" />
-            Add Article
-          </button>
-        )}
-        {hasPermission('inventory.view') && (
-          <button
-            type="button"
-            onClick={() => navigate('/inventory')}
-            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <Layers className="w-3.5 h-3.5 text-slate-500" />
-            Inventory Stock
-          </button>
-        )}
-        {hasPermission('customers.view') && (
-          <button
-            type="button"
-            onClick={() => navigate('/customers')}
-            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <Users className="w-3.5 h-3.5 text-slate-500" />
-            Customers
-          </button>
-        )}
-        {hasPermission('reports.view') && (
-          <button
-            type="button"
-            onClick={() => navigate('/reports')}
-            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-slate-500" />
-            Reports &amp; Exports
-          </button>
-        )}
-      </div>
-
-      {/* 3. KPI Overview Strip (6 Cards) */}
+      {/* 2. KPI Overview Strip (6 Cards) */}
       {loadingKpis ? (
         <StatCardsSkeleton count={6} />
       ) : kpisError ? (
@@ -342,7 +344,7 @@ export function DashboardPage() {
             value={formatINR(periodSales)}
             subtext={`${formatNumberIN(periodBills)} completed ${periodBills === 1 ? 'bill' : 'bills'}`}
             icon={<TrendingUp className="w-4 h-4" />}
-            accent="teal"
+            tone="sage"
             onClick={() => navigate('/sales')}
           />
           <KpiTile
@@ -350,7 +352,7 @@ export function DashboardPage() {
             value={formatINR(avgBill)}
             subtext={periodBills > 0 ? `${PERIOD_LABELS[period]} ticket average` : 'No bills in period'}
             icon={<Receipt className="w-4 h-4" />}
-            accent="slate"
+            tone="neutral"
             onClick={() => navigate('/sales')}
           />
           <KpiTile
@@ -358,7 +360,7 @@ export function DashboardPage() {
             value={`${formatNumberIN(availableStock)} prs`}
             subtext={`${formatNumberIN(totalStock)} total · ${formatNumberIN(activeSkusCount)} SKUs`}
             icon={<Boxes className="w-4 h-4" />}
-            accent="emerald"
+            tone="sage"
             onClick={() => navigate('/inventory')}
           />
           <KpiTile
@@ -366,7 +368,7 @@ export function DashboardPage() {
             value={formatINR(kpis.inventoryValuation ?? 0)}
             subtext={`MRP margin: ${Number(kpis.grossMarginPct ?? 0).toFixed(1)}%`}
             icon={<Percent className="w-4 h-4" />}
-            accent="slate"
+            tone="neutral"
             onClick={() => navigate('/reports')}
           />
           <KpiTile
@@ -378,7 +380,7 @@ export function DashboardPage() {
                 : 'Supplier dues'
             }
             icon={<Truck className="w-4 h-4" />}
-            accent={vendorOutstanding > 0 ? 'rose' : 'slate'}
+            tone={vendorOutstanding > 0 ? 'danger' : 'neutral'}
             onClick={() => navigate('/vendors')}
           />
           <KpiTile
@@ -386,34 +388,34 @@ export function DashboardPage() {
             value={formatINR(customerOutstanding)}
             subtext="Customer credit due"
             icon={<HeartHandshake className="w-4 h-4" />}
-            accent={customerOutstanding > 0 ? 'amber' : 'slate'}
+            tone={customerOutstanding > 0 ? 'warning' : 'neutral'}
             onClick={() => navigate('/customers')}
           />
         </div>
       )}
 
-      {/* 4. Sales Analytics & Inventory Health */}
+      {/* 3. Sales Analytics & Inventory Health */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-8">
-          <CardHeader>
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6E9E4]/70 flex items-center justify-between gap-3">
             <div>
-              <CardTitle>Sales Performance</CardTitle>
-              <CardDescription>
+              <h2 className="text-sm font-semibold text-[#24262A]">Sales Performance</h2>
+              <p className="text-xs text-[#737A75] mt-0.5">
                 {period === '30d' ? 'Daily gross retail turnover · Last 30 days' : 'Daily gross retail turnover · Last 7 days'}
-              </CardDescription>
+              </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/reports')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-[#557B63] hover:text-[#24262A] inline-flex items-center gap-1 transition-colors"
             >
               Sales report <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </CardHeader>
-          <CardContent>
+          </div>
+          <div className="p-5">
             {!trendData.some((d) => Number(d.amount || 0) > 0) ? (
               <EmptyState
-                icon={<TrendingUp className="w-5 h-5" />}
+                icon={<TrendingUp className="w-5 h-5 text-[#557B63]" />}
                 title="No sales recorded in this timeframe"
                 description="Complete POS invoices to track daily footwear turnover and bill volume."
                 action={
@@ -429,23 +431,23 @@ export function DashboardPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                     <defs>
-                      <linearGradient id="salesTealFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0D9488" stopOpacity={0.22} />
-                        <stop offset="95%" stopColor="#0D9488" stopOpacity={0.01} />
+                      <linearGradient id="sageSalesFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#8DAA91" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#EAF1EB" stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid vertical={false} stroke="#F1F5F9" />
+                    <CartesianGrid vertical={false} stroke="#E6E9E4" strokeDasharray="3 3" />
                     <XAxis
                       dataKey="date"
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: '#737A75' }}
                       dy={6}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tick={{ fontSize: 11, fill: '#737A75' }}
                       tickFormatter={formatCompactINR}
                       width={52}
                     />
@@ -453,63 +455,63 @@ export function DashboardPage() {
                     <Area
                       type="monotone"
                       dataKey="amount"
-                      stroke="#0D9488"
-                      fill="url(#salesTealFill)"
-                      strokeWidth={2}
-                      activeDot={{ r: 4, fill: '#0D9488', stroke: '#FFFFFF', strokeWidth: 2 }}
+                      stroke="#557B63"
+                      fill="url(#sageSalesFill)"
+                      strokeWidth={2.25}
+                      activeDot={{ r: 4.5, fill: '#557B63', stroke: '#FFFFFF', strokeWidth: 2 }}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="lg:col-span-4 flex flex-col">
-          <CardHeader>
+        <div className="lg:col-span-4 bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] flex flex-col overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6E9E4]/70 flex items-center justify-between gap-3">
             <div>
-              <CardTitle>Inventory Health</CardTitle>
-              <CardDescription>Stock distribution across store</CardDescription>
+              <h2 className="text-sm font-semibold text-[#24262A]">Inventory Health</h2>
+              <p className="text-xs text-[#737A75] mt-0.5">Stock distribution across store</p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/inventory')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-[#557B63] hover:text-[#24262A] inline-flex items-center gap-1 transition-colors"
             >
               View stock <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </CardHeader>
-          <CardContent className="flex-1 flex flex-col justify-between space-y-5">
+          </div>
+          <div className="p-5 flex-1 flex flex-col justify-between space-y-5">
             <div className="space-y-3">
               <div className="flex items-baseline justify-between">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737A75]">
                     Total On Hand
                   </p>
-                  <p className="text-2xl font-semibold text-slate-900 tabular-nums mt-0.5">
-                    {formatNumberIN(totalStock)} <span className="text-sm font-normal text-slate-500">pairs</span>
+                  <p className="text-2xl font-semibold text-[#24262A] tabular-nums mt-0.5">
+                    {formatNumberIN(totalStock)} <span className="text-sm font-normal text-[#737A75]">pairs</span>
                   </p>
                 </div>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium tabular-nums">
-                  {formatNumberIN(activeSkusCount)} active SKUs
+                <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1EB] text-[#557B63] text-xs font-medium tabular-nums">
+                  {formatNumberIN(activeSkusCount)} SKUs
                 </span>
               </div>
 
-              <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex gap-px">
+              <div className="h-2.5 w-full rounded-full bg-[#F2F3EF] overflow-hidden flex gap-px">
                 {totalStock > 0 && (
                   <>
                     <div
-                      className="bg-teal-600 h-full"
+                      className="bg-[#557B63] h-full"
                       style={{ width: `${availPct}%` }}
                       title={`Available: ${availableStock}`}
                     />
                     <div
-                      className="bg-sky-500 h-full"
+                      className="bg-[#8DAA91] h-full"
                       style={{ width: `${dispPct}%` }}
                       title={`Display: ${displayStock}`}
                     />
                     <div
-                      className="bg-red-500 h-full"
+                      className="bg-amber-500 h-full"
                       style={{ width: `${dmgPct}%` }}
                       title={`Damaged: ${damagedStock}`}
                     />
@@ -518,158 +520,180 @@ export function DashboardPage() {
               </div>
 
               <div className="grid grid-cols-3 gap-2 pt-1">
-                <div className="rounded-lg bg-slate-50 border border-slate-100 p-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />
+                <div className="rounded-xl bg-[#F2F3EF] border border-[#E6E9E4]/70 p-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#737A75]">
+                    <span className="w-2 h-2 rounded-full bg-[#557B63] shrink-0" />
                     Available
                   </div>
-                  <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                  <p className="text-sm font-semibold text-[#24262A] tabular-nums mt-0.5">
                     {formatNumberIN(availableStock)}
                   </p>
                 </div>
-                <div className="rounded-lg bg-slate-50 border border-slate-100 p-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+                <div className="rounded-xl bg-[#F2F3EF] border border-[#E6E9E4]/70 p-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#737A75]">
+                    <span className="w-2 h-2 rounded-full bg-[#8DAA91] shrink-0" />
                     Display
                   </div>
-                  <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                  <p className="text-sm font-semibold text-[#24262A] tabular-nums mt-0.5">
                     {formatNumberIN(displayStock)}
                   </p>
                 </div>
-                <div className="rounded-lg bg-slate-50 border border-slate-100 p-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                <div className="rounded-xl bg-[#F2F3EF] border border-[#E6E9E4]/70 p-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#737A75]">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                     Damaged
                   </div>
-                  <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                  <p className="text-sm font-semibold text-[#24262A] tabular-nums mt-0.5">
                     {formatNumberIN(damagedStock)}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="divide-y divide-slate-100 border-t border-slate-100 text-xs">
+            <div className="divide-y divide-[#E6E9E4]/70 border-t border-[#E6E9E4]/70 text-xs">
               <div className="py-2.5 flex items-center justify-between">
-                <span className="text-slate-600">Low stock SKUs (≤5 pairs)</span>
+                <span className="text-[#737A75]">Low stock SKUs (≤5 pairs)</span>
                 <button
                   type="button"
                   onClick={() => navigate('/inventory?filter=LOW')}
-                  className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 font-semibold tabular-nums hover:bg-amber-100"
+                  className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 font-semibold tabular-nums hover:bg-amber-100"
                 >
                   {formatNumberIN(lowStockCount)}
                 </button>
               </div>
               <div className="py-2.5 flex items-center justify-between">
-                <span className="text-slate-600">Out-of-stock SKUs</span>
+                <span className="text-[#737A75]">Out-of-stock SKUs</span>
                 <button
                   type="button"
                   onClick={() => navigate('/inventory')}
-                  className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200/80 font-semibold tabular-nums hover:bg-red-100"
+                  className="px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200/80 font-semibold tabular-nums hover:bg-red-100"
                 >
                   {formatNumberIN(outOfStockCount)}
                 </button>
               </div>
               <div className="pt-2.5 flex items-center justify-between">
-                <span className="text-slate-600">Retail MRP value</span>
-                <span className="font-semibold text-sm tabular-nums text-slate-900">
+                <span className="text-[#737A75]">Retail MRP value</span>
+                <span className="font-semibold text-sm tabular-nums text-[#24262A]">
                   {formatINR(kpis.inventoryMrpValue ?? 0)}
                 </span>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      {/* 5. Operational Alerts + Purchasing & Payables */}
+      {/* 4. Operational Alerts + Purchasing & Payables */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-6">
-          <CardHeader>
+        <div className="lg:col-span-6 bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6E9E4]/70 flex items-center justify-between gap-3">
             <div>
-              <CardTitle>Attention Required</CardTitle>
-              <CardDescription>Operational priorities computed from live store data</CardDescription>
+              <h2 className="text-sm font-semibold text-[#24262A]">Alerts &amp; Insights</h2>
+              <p className="text-xs text-[#737A75] mt-0.5">Priorities derived from live store activity</p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/notifications')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-[#557B63] hover:text-[#24262A] inline-flex items-center gap-1 transition-colors"
             >
               All alerts <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </CardHeader>
-          <CardContent>
+          </div>
+          <div className="p-5">
             {!hasAlerts ? (
-              <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/80 px-4 py-4 flex items-center gap-3 text-sm text-emerald-800">
-                <PackageCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="rounded-xl bg-[#EAF1EB] border border-[#DCE9DF] px-4 py-4 flex items-center gap-3 text-sm text-[#557B63]">
+                <PackageCheck className="w-4 h-4 shrink-0" />
                 <span>All clear — no low stock alerts, draft bills, or overdue balances.</span>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {lowStockCount > 0 && (
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-amber-500 flex items-center justify-between gap-3 text-sm">
+                  <div className="p-3 rounded-xl bg-[#F7F5F0]/70 border border-[#E6E9E4] flex items-center justify-between gap-3 text-sm">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </span>
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-900 truncate">Low stock alert</p>
-                        <p className="text-xs text-slate-500 truncate">
+                        <p className="font-medium text-[#24262A] truncate">Low stock alert</p>
+                        <p className="text-xs text-[#737A75] truncate">
                           {formatNumberIN(lowStockCount)} stock {lowStockCount === 1 ? 'position' : 'positions'} at ≤5 pairs
                         </p>
                       </div>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => navigate('/inventory?filter=LOW')}>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/inventory?filter=LOW')}
+                      className="h-8 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs font-medium text-[#24262A] shrink-0"
+                    >
                       Restock
-                    </Button>
+                    </button>
                   </div>
                 )}
                 {outOfStockCount > 0 && (
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-red-500 flex items-center justify-between gap-3 text-sm">
+                  <div className="p-3 rounded-xl bg-[#F7F5F0]/70 border border-[#E6E9E4] flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">Out-of-stock SKUs</p>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="font-medium text-[#24262A] truncate">Out-of-stock SKUs</p>
+                      <p className="text-xs text-[#737A75] truncate">
                         {formatNumberIN(outOfStockCount)} active footwear SKUs have 0 stock
                       </p>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => navigate('/purchases/new')}>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/purchases/new')}
+                      className="h-8 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs font-medium text-[#24262A] shrink-0"
+                    >
                       Order
-                    </Button>
+                    </button>
                   </div>
                 )}
                 {pendingPurchases > 0 && (
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-teal-500 flex items-center justify-between gap-3 text-sm">
+                  <div className="p-3 rounded-xl bg-[#F7F5F0]/70 border border-[#E6E9E4] flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">Draft purchase bills</p>
-                      <p className="text-xs text-slate-500 truncate">
+                      <p className="font-medium text-[#24262A] truncate">Draft purchase bills</p>
+                      <p className="text-xs text-[#737A75] truncate">
                         {formatNumberIN(pendingPurchases)} {pendingPurchases === 1 ? 'bill' : 'bills'} awaiting goods inward
                       </p>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => navigate('/purchases')}>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/purchases')}
+                      className="h-8 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs font-medium text-[#24262A] shrink-0"
+                    >
                       Finalise
-                    </Button>
+                    </button>
                   </div>
                 )}
                 {vendorOutstanding > 0 && (
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-slate-400 flex items-center justify-between gap-3 text-sm">
+                  <div className="p-3 rounded-xl bg-[#F7F5F0]/70 border border-[#E6E9E4] flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">Supplier payables due</p>
-                      <p className="text-xs text-slate-500 tabular-nums">
-                        Total outstanding: <span className="font-semibold text-slate-700">{formatINR(vendorOutstanding)}</span>
+                      <p className="font-medium text-[#24262A] truncate">Supplier payables due</p>
+                      <p className="text-xs text-[#737A75] tabular-nums">
+                        Total outstanding: <span className="font-semibold text-[#24262A]">{formatINR(vendorOutstanding)}</span>
                       </p>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => navigate('/vendors')}>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/vendors')}
+                      className="h-8 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs font-medium text-[#24262A] shrink-0"
+                    >
                       Payables
-                    </Button>
+                    </button>
                   </div>
                 )}
                 {customerOutstanding > 0 && (
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-amber-500 flex items-center justify-between gap-3 text-sm">
+                  <div className="p-3 rounded-xl bg-[#F7F5F0]/70 border border-[#E6E9E4] flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">Customer credit due</p>
-                      <p className="text-xs text-slate-500 tabular-nums">
-                        Receivable balance: <span className="font-semibold text-slate-700">{formatINR(customerOutstanding)}</span>
+                      <p className="font-medium text-[#24262A] truncate">Customer credit due</p>
+                      <p className="text-xs text-[#737A75] tabular-nums">
+                        Receivable balance: <span className="font-semibold text-[#24262A]">{formatINR(customerOutstanding)}</span>
                       </p>
                     </div>
-                    <Button size="sm" variant="outline" onClick={() => navigate('/customers')}>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/customers')}
+                      className="h-8 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs font-medium text-[#24262A] shrink-0"
+                    >
                       Collect
-                    </Button>
+                    </button>
                   </div>
                 )}
                 {insights
@@ -678,49 +702,53 @@ export function DashboardPage() {
                   .map((ins: any, i: number) => (
                     <div
                       key={ins.id || i}
-                      className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-sky-500 flex items-center justify-between gap-3 text-sm"
+                      className="p-3 rounded-xl bg-[#F7F5F0]/70 border border-[#E6E9E4] flex items-center justify-between gap-3 text-sm"
                     >
                       <div className="min-w-0">
-                        <p className="font-medium text-slate-900 truncate">{ins.title}</p>
-                        <p className="text-xs text-slate-500 truncate">{ins.message}</p>
+                        <p className="font-medium text-[#24262A] truncate">{ins.title}</p>
+                        <p className="text-xs text-[#737A75] truncate">{ins.message}</p>
                       </div>
                       {ins.actionRoute && (
-                        <Button size="sm" variant="outline" onClick={() => navigate(ins.actionRoute)}>
+                        <button
+                          type="button"
+                          onClick={() => navigate(ins.actionRoute)}
+                          className="h-8 px-3 rounded-full bg-white border border-[#E6E9E4] hover:border-[#8DAA91] text-xs font-medium text-[#24262A] shrink-0"
+                        >
                           {ins.actionText || 'View'}
-                        </Button>
+                        </button>
                       )}
                     </div>
                   ))}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="lg:col-span-6">
-          <CardHeader>
+        <div className="lg:col-span-6 bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6E9E4]/70 flex items-center justify-between gap-3">
             <div>
-              <CardTitle>Purchasing &amp; Payables</CardTitle>
-              <CardDescription>Recent supplier bills &amp; open purchase orders</CardDescription>
+              <h2 className="text-sm font-semibold text-[#24262A]">Purchasing &amp; Payables</h2>
+              <p className="text-xs text-[#737A75] mt-0.5">Recent supplier bills &amp; open purchase orders</p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/purchases')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-[#557B63] hover:text-[#24262A] inline-flex items-center gap-1 transition-colors"
             >
               All purchases <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </CardHeader>
-          <CardContent className="space-y-4">
+          </div>
+          <div className="p-5 space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2.5 flex items-center justify-between">
-                <span className="text-xs text-slate-500">Draft Bills</span>
-                <span className="text-sm font-semibold text-slate-900 tabular-nums">
+              <div className="rounded-xl bg-[#F2F3EF] border border-[#E6E9E4]/70 px-3.5 py-2.5 flex items-center justify-between">
+                <span className="text-xs text-[#737A75]">Draft Bills</span>
+                <span className="text-sm font-semibold text-[#24262A] tabular-nums">
                   {formatNumberIN(pendingPurchases)}
                 </span>
               </div>
-              <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2.5 flex items-center justify-between">
-                <span className="text-xs text-slate-500">Open POs</span>
-                <span className="text-sm font-semibold text-slate-900 tabular-nums">
+              <div className="rounded-xl bg-[#F2F3EF] border border-[#E6E9E4]/70 px-3.5 py-2.5 flex items-center justify-between">
+                <span className="text-xs text-[#737A75]">Open POs</span>
+                <span className="text-sm font-semibold text-[#24262A] tabular-nums">
                   {formatNumberIN(pendingPoCount)}
                 </span>
               </div>
@@ -739,28 +767,28 @@ export function DashboardPage() {
                 }
               />
             ) : (
-              <div className="divide-y divide-slate-100 border-t border-slate-100">
+              <div className="divide-y divide-[#E6E9E4]/70 border-t border-[#E6E9E4]/70">
                 {recentPurchases.map((p: any, idx: number) => (
                   <div
                     key={p.id || idx}
-                    className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                    className="py-2.5 flex items-center justify-between gap-3 text-sm hover:bg-[#F7F5F0]/60 -mx-2 px-2 rounded-lg transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-medium text-teal-700">
+                        <span className="font-mono text-xs font-medium text-[#557B63]">
                           {p.document_number || p.bill_number || String(p.id).slice(0, 10)}
                         </span>
-                        <span className="text-slate-800 font-medium truncate">
+                        <span className="text-[#24262A] font-medium truncate">
                           {p.vendor_name || 'Supplier'}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-xs text-[#737A75] mt-0.5">
                         Bill {p.bill_number || '—'} · {formatDateIN(p.bill_date)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2.5 shrink-0">
                       <StatusBadge status={p.status || 'DRAFT'} />
-                      <span className="font-semibold tabular-nums text-slate-900">
+                      <span className="font-semibold tabular-nums text-[#24262A]">
                         {formatINR(p.total_amount ?? 0)}
                       </span>
                     </div>
@@ -768,27 +796,27 @@ export function DashboardPage() {
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      {/* 6. Recent Sales Invoices & Payment Mode Split */}
+      {/* 5. Recent Sales Invoices & Payment Mode Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Card className="lg:col-span-8">
-          <CardHeader>
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6E9E4]/70 flex items-center justify-between gap-3">
             <div>
-              <CardTitle>Recent Sales Invoices</CardTitle>
-              <CardDescription>Latest settled POS bills</CardDescription>
+              <h2 className="text-sm font-semibold text-[#24262A]">Recent Sales Invoices</h2>
+              <p className="text-xs text-[#737A75] mt-0.5">Latest settled POS bills</p>
             </div>
             <button
               type="button"
               onClick={() => navigate('/sales')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-[#557B63] hover:text-[#24262A] inline-flex items-center gap-1 transition-colors"
             >
               All sales <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </CardHeader>
-          <CardContent>
+          </div>
+          <div className="p-5">
             {recentSales.length === 0 ? (
               <EmptyState
                 title="No sales invoices yet"
@@ -802,10 +830,10 @@ export function DashboardPage() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto -mx-5 px-5">
+              <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-[#E6E9E4] bg-[#F2F3EF]/80 text-left text-[11px] font-semibold uppercase tracking-wider text-[#737A75]">
                       <th className="py-2.5 pl-3 pr-3 rounded-tl-lg">Invoice</th>
                       <th className="py-2.5 pr-3">Customer</th>
                       <th className="py-2.5 pr-3">Date</th>
@@ -813,22 +841,22 @@ export function DashboardPage() {
                       <th className="py-2.5 pl-3 pr-3 text-right rounded-tr-lg">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#E6E9E4]/70">
                     {recentSales.slice(0, 6).map((s: any, idx: number) => (
-                      <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-2.5 pl-3 pr-3 font-mono text-xs font-medium text-teal-700 whitespace-nowrap">
+                      <tr key={s.id || idx} className="hover:bg-[#F7F5F0]/80 transition-colors">
+                        <td className="py-2.5 pl-3 pr-3 font-mono text-xs font-medium text-[#557B63] whitespace-nowrap">
                           {s.document_number || s.docNumber || String(s.id).slice(0, 10)}
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-800 font-medium truncate max-w-[180px]">
+                        <td className="py-2.5 pr-3 text-[#24262A] font-medium truncate max-w-[180px]">
                           {s.customer_name || s.customer?.name || 'Walk-in'}
                         </td>
-                        <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
+                        <td className="py-2.5 pr-3 text-xs text-[#737A75] whitespace-nowrap">
                           {formatDateIN(s.created_at || s.createdAt)}
                         </td>
                         <td className="py-2.5 pr-3">
                           <StatusBadge status={s.status || 'COMPLETED'} />
                         </td>
-                        <td className="py-2.5 pl-3 pr-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                        <td className="py-2.5 pl-3 pr-3 text-right font-semibold tabular-nums text-[#24262A] whitespace-nowrap">
                           {formatINR(s.total_amount ?? s.totalAmount ?? 0)}
                         </td>
                       </tr>
@@ -837,17 +865,15 @@ export function DashboardPage() {
                 </table>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="lg:col-span-4">
-          <CardHeader>
-            <div>
-              <CardTitle>Payment Mode Split</CardTitle>
-              <CardDescription>Settled POS tender mix</CardDescription>
-            </div>
-          </CardHeader>
-          <CardContent>
+        <div className="lg:col-span-4 bg-white rounded-2xl border border-[#E6E9E4] shadow-[0_1px_3px_rgba(36,38,42,0.03)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6E9E4]/70">
+            <h2 className="text-sm font-semibold text-[#24262A]">Payment Mode Split</h2>
+            <p className="text-xs text-[#737A75] mt-0.5">Settled POS tender mix</p>
+          </div>
+          <div className="p-5">
             {paymentSplit.length === 0 ? (
               <EmptyState
                 title="No payment data yet"
@@ -864,44 +890,44 @@ export function DashboardPage() {
                         nameKey="mode"
                         cx="50%"
                         cy="50%"
-                        innerRadius={48}
+                        innerRadius={50}
                         outerRadius={72}
                         paddingAngle={2}
                         stroke="#FFFFFF"
                         strokeWidth={2}
                       >
                         {paymentSplit.map((_entry, idx) => (
-                          <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                          <Cell key={idx} fill={SAGE_CHART_COLORS[idx % SAGE_CHART_COLORS.length]} />
                         ))}
                       </Pie>
                       <Tooltip formatter={(v: any) => formatINR(v)} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#737A75]">
                       Settled
                     </span>
-                    <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                    <span className="text-xs font-semibold text-[#24262A] tabular-nums">
                       {formatCompactINR(totalPayments)}
                     </span>
                   </div>
                 </div>
 
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-[#E6E9E4]/70 text-xs">
                   {paymentSplit.map((p, idx) => {
                     const pct = totalPayments > 0 ? Math.round((Number(p.amount || 0) / totalPayments) * 100) : 0
                     return (
                       <div key={p.mode || idx} className="py-2 flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
+                        <span className="inline-flex items-center gap-2 text-[#24262A] font-medium">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                            style={{ backgroundColor: SAGE_CHART_COLORS[idx % SAGE_CHART_COLORS.length] }}
                           />
                           {p.mode}
                         </span>
-                        <span className="tabular-nums text-slate-900 font-semibold">
+                        <span className="tabular-nums text-[#24262A] font-semibold">
                           {formatINR(p.amount)}{' '}
-                          <span className="text-slate-400 font-normal">({pct}%)</span>
+                          <span className="text-[#737A75] font-normal">({pct}%)</span>
                         </span>
                       </div>
                     )
@@ -909,8 +935,8 @@ export function DashboardPage() {
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     </div>
   )
