@@ -308,19 +308,19 @@ export function AppShell() {
   }
 
   const renderSidebarContent = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-white text-[#24262A] border-r border-[#E6E9E4] select-none">
-      {/* Brand header — Apple-inspired white surface with subtle Sage mark */}
-      <div className="h-14 px-3.5 flex items-center justify-between border-b border-[#E6E9E4] shrink-0">
+    <div className="flex flex-col h-full bg-[#193B2D] text-[#DCE8DD] border-r border-[#315C46]/40 select-none">
+      {/* Brand header — Deep Forest Green sidebar */}
+      <div className="h-14 px-3.5 flex items-center justify-between border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           {clientLogo ? (
-            <img src={clientLogo} alt="Store logo" className="h-7 w-auto rounded-lg border border-[#E6E9E4] bg-white p-0.5 object-contain shrink-0" />
+            <img src={clientLogo} alt="Store logo" className="h-7 w-auto rounded-lg bg-white p-0.5 object-contain shrink-0" />
           ) : (
-            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#8DAA91] to-[#557B63] text-white text-xs font-semibold flex items-center justify-center shrink-0 shadow-xs">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#78947C] to-[#315C46] text-white text-xs font-semibold flex items-center justify-center shrink-0 ring-1 ring-white/15">
               SC
             </span>
           )}
           {(!collapsed || isMobile) && (
-            <span className="text-[15px] font-semibold tracking-tight text-[#24262A] truncate">
+            <span className="text-[15px] font-semibold tracking-tight text-white truncate">
               SoleControl
             </span>
           )}
@@ -329,7 +329,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#F2F3EF]"
+            className="p-1.5 rounded-lg text-[#DCE8DD]/70 hover:text-white hover:bg-white/10"
             aria-label="Close navigation"
           >
             <X className="w-4 h-4" />
@@ -338,7 +338,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={toggleCollapse}
-            className="p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#F2F3EF] hidden lg:flex"
+            className="p-1.5 rounded-lg text-[#DCE8DD]/70 hover:text-white hover:bg-white/10 hidden lg:flex"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -347,7 +347,7 @@ export function AppShell() {
       </div>
 
       {/* Fixed-order collapsible navigation groups */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2.5 divide-y divide-[#E6E9E4]/60" aria-label="Main navigation">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2.5 divide-y divide-white/10" aria-label="Main navigation">
         {visibleGroups.map((group, gIdx) => {
           const isAlwaysOpen = group.id === 'overview'
           const isOpen = isAlwaysOpen || Boolean(openGroups[group.id]) || (collapsed && !isMobile)
@@ -357,7 +357,7 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => setOpenGroups((cur) => ({ ...cur, [group.id]: !cur[group.id] }))}
-                  className="w-full px-2.5 py-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#737A75] hover:text-[#24262A] rounded-lg"
+                  className="w-full px-2.5 py-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#78947C] hover:text-[#DCE8DD] rounded-lg"
                 >
                   <span>{group.title}</span>
                   <ChevronDown
@@ -395,11 +395,11 @@ export function AppShell() {
                           'flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] transition-colors',
                           collapsed && !isMobile && 'justify-center px-2',
                           isActive
-                            ? 'bg-gradient-to-r from-[#EAF1EB] to-[#DCE9DF] text-[#24262A] font-semibold ring-1 ring-[#8DAA91]/35'
-                            : 'text-[#737A75] font-medium hover:bg-[#F2F3EF] hover:text-[#24262A]'
+                            ? 'bg-[#315C46] text-white font-semibold ring-1 ring-[#78947C]/50'
+                            : 'text-[#DCE8DD]/85 font-medium hover:bg-white/10 hover:text-white'
                         )}
                       >
-                        <span className={cn('shrink-0', isActive ? 'text-[#557B63]' : 'text-[#737A75]')}>
+                        <span className={cn('shrink-0', isActive ? 'text-[#DCE8DD]' : 'text-[#78947C]')}>
                           {item.icon}
                         </span>
                         {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
@@ -414,23 +414,23 @@ export function AppShell() {
       </nav>
 
       {/* Footer user card */}
-      <div className="p-3 border-t border-[#E6E9E4] bg-[#F7F5F0]/60 shrink-0">
+      <div className="p-3 border-t border-white/10 bg-black/15 shrink-0">
         {!collapsed || isMobile ? (
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#8DAA91] to-[#557B63] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#315C46] to-[#78947C] text-white text-xs font-semibold flex items-center justify-center shrink-0 ring-1 ring-white/15">
                 {(user?.name || 'A').slice(0, 1).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#24262A] truncate">{user?.name || 'Admin'}</div>
-                <div className="text-[11px] text-[#737A75] truncate">{user?.roleName || 'Super Admin'}</div>
+                <div className="text-xs font-semibold text-white truncate">{user?.name || 'Admin'}</div>
+                <div className="text-[11px] text-[#DCE8DD]/70 truncate">{user?.roleName || 'Super Admin'}</div>
               </div>
             </div>
             <button
               type="button"
               onClick={handleLogout}
               title="Sign out"
-              className="p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#E6E9E4]/60 transition-colors"
+              className="p-1.5 rounded-lg text-[#DCE8DD]/70 hover:text-white hover:bg-white/10 transition-colors"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -440,7 +440,7 @@ export function AppShell() {
             type="button"
             onClick={handleLogout}
             title="Sign out"
-            className="w-full flex justify-center p-1.5 rounded-lg text-[#737A75] hover:text-[#24262A] hover:bg-[#E6E9E4]/60"
+            className="w-full flex justify-center p-1.5 rounded-lg text-[#DCE8DD]/70 hover:text-white hover:bg-white/10"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -450,7 +450,7 @@ export function AppShell() {
   )
 
   return (
-    <div className="min-h-screen flex bg-[#F7F5F0] text-[#24262A] pb-16 md:pb-0">
+    <div className="min-h-screen flex bg-[#F3F1E9] text-[#252B27] pb-16 md:pb-0">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
@@ -483,12 +483,12 @@ export function AppShell() {
         )}
 
         {/* Top Bar */}
-        <header className="h-14 bg-white/90 backdrop-blur-md border-b border-[#E6E9E4] sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="h-14 bg-white border-b border-[#E4E5DC] sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-[#737A75] hover:bg-[#F2F3EF]"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[#737A75] hover:bg-[#EBEAE3]"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
@@ -496,8 +496,8 @@ export function AppShell() {
 
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="text-[#737A75] hidden sm:inline">{routeMeta.group}</span>
-              <span className="text-[#E6E9E4] hidden sm:inline">/</span>
-              <span className="font-semibold text-[#24262A] truncate">{routeMeta.title}</span>
+              <span className="text-[#E4E5DC] hidden sm:inline">/</span>
+              <span className="font-semibold text-[#252B27] truncate">{routeMeta.title}</span>
             </div>
           </div>
 
@@ -505,11 +505,11 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setShowPalette(true)}
-              className="h-9 px-3.5 rounded-full border border-[#E6E9E4] bg-[#F2F3EF] hover:bg-[#EAF1EB]/60 text-[#737A75] text-xs flex items-center gap-2 transition-colors"
+              className="h-9 px-3.5 rounded-full border border-[#E4E5DC] bg-[#EBEAE3]/70 hover:bg-[#DCE8DD]/50 text-[#737A75] text-xs flex items-center gap-2 transition-colors"
             >
               <Search className="w-3.5 h-3.5 text-[#737A75]" />
               <span className="hidden md:inline">Search or jump…</span>
-              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-white border border-[#E6E9E4] rounded-full text-[#737A75]">
+              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-white border border-[#E4E5DC] rounded-full text-[#737A75]">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
             </button>
@@ -523,8 +523,8 @@ export function AppShell() {
                 />
               </div>
             ) : (
-              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F3EF] border border-[#E6E9E4] text-xs font-medium text-[#24262A] max-w-[180px] truncate">
-                <Store className="w-3.5 h-3.5 text-[#557B63] shrink-0" />
+              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EBEAE3]/70 border border-[#E4E5DC] text-xs font-medium text-[#252B27] max-w-[180px] truncate">
+                <Store className="w-3.5 h-3.5 text-[#315C46] shrink-0" />
                 <span className="truncate">{currentStore.name}</span>
               </span>
             )}
@@ -534,7 +534,7 @@ export function AppShell() {
               onClick={() => setShowShortcuts(true)}
               title="Keyboard shortcuts (?)"
               aria-label="Keyboard shortcuts"
-              className="hidden sm:inline-flex p-2 rounded-full text-[#737A75] hover:bg-[#F2F3EF] hover:text-[#24262A]"
+              className="hidden sm:inline-flex p-2 rounded-full text-[#737A75] hover:bg-[#EBEAE3] hover:text-[#252B27]"
             >
               <Keyboard className="w-4 h-4" />
             </button>
@@ -543,11 +543,11 @@ export function AppShell() {
               type="button"
               onClick={() => navigate('/notifications')}
               aria-label="Notifications"
-              className="relative p-2 rounded-full text-[#737A75] hover:bg-[#F2F3EF] hover:text-[#24262A] transition-colors"
+              className="relative p-2 rounded-full text-[#737A75] hover:bg-[#EBEAE3] hover:text-[#252B27] transition-colors"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#557B63] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#315C46] text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -557,7 +557,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => navigate('/sales/pos')}
-                className="h-9 px-4 rounded-full bg-gradient-to-r from-[#8DAA91] to-[#557B63] hover:opacity-95 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-opacity shadow-xs"
+                className="h-9 px-4 rounded-full bg-gradient-to-r from-[#193B2D] to-[#315C46] hover:opacity-95 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-opacity"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>New Sale</span>
@@ -571,9 +571,9 @@ export function AppShell() {
                 onClick={() => setShowUserMenu((v) => !v)}
                 aria-label="Account menu"
                 aria-expanded={showUserMenu}
-                className="h-9 pl-1.5 pr-3 rounded-full border border-[#E6E9E4] bg-white hover:bg-[#F2F3EF] flex items-center gap-2 text-xs font-medium text-[#24262A] transition-colors"
+                className="h-9 pl-1.5 pr-3 rounded-full border border-[#E4E5DC] bg-white hover:bg-[#EBEAE3]/60 flex items-center gap-2 text-xs font-medium text-[#252B27] transition-colors"
               >
-                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#8DAA91] to-[#557B63] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#193B2D] to-[#315C46] text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
                   {(user?.name || 'A').slice(0, 1).toUpperCase()}
                 </span>
                 <span className="hidden xl:inline max-w-[110px] truncate">{user?.name || 'Admin'}</span>
@@ -582,18 +582,18 @@ export function AppShell() {
               {showUserMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onMouseDown={() => setShowUserMenu(false)} />
-                  <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-2xl border border-[#E6E9E4] shadow-dialog z-50 py-1.5">
-                    <div className="px-3.5 py-2 border-b border-[#E6E9E4]">
-                      <p className="text-xs font-semibold text-[#24262A] truncate">{user?.name || 'Super Administrator'}</p>
+                  <div className="absolute right-0 mt-1.5 w-56 bg-white rounded-2xl border border-[#E4E5DC] shadow-dialog z-50 py-1.5">
+                    <div className="px-3.5 py-2 border-b border-[#E4E5DC]">
+                      <p className="text-xs font-semibold text-[#252B27] truncate">{user?.name || 'Super Administrator'}</p>
                       <p className="text-[11px] text-[#737A75] truncate">{user?.email || ''}</p>
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#EAF1EB] text-[#557B63] text-[10px] font-medium">
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#DCE8DD] text-[#193B2D] text-[10px] font-semibold">
                         {user?.roleName || 'Super Admin'}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => { setShowUserMenu(false); setShowShortcuts(true) }}
-                      className="w-full px-3.5 py-2 text-left text-xs text-[#24262A] hover:bg-[#F2F3EF] flex items-center gap-2"
+                      className="w-full px-3.5 py-2 text-left text-xs text-[#252B27] hover:bg-[#EBEAE3]/60 flex items-center gap-2"
                     >
                       <Keyboard className="w-3.5 h-3.5 text-[#737A75]" />
                       Keyboard shortcuts
