@@ -46,22 +46,52 @@ app.set('trust proxy', 1);
 export { initDatabase } from './lib/db.js';
 const PORT = parseInt(process.env.PORT || '4000', 10);
 
+function normalizeOrigin(raw: string): string {
+  return raw.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '').toLowerCase();
+}
+
+function getAllowedOrigins(): Set<string> {
+  const origins = new Set<string>([
+    'https://web-benitokr.vercel.app',
+    'https://web-digisquares1.vercel.app',
+  ]);
+  for (const envOrigin of (process.env.CORS_ORIGIN || '').split(',')) {
+    const norm = normalizeOrigin(envOrigin);
+    if (norm && norm !== '*') origins.add(norm);
+  }
+  for (const vercelHost of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (vercelHost) {
+      const withScheme = vercelHost.startsWith('http') ? vercelHost : `https://${vercelHost}`;
+      origins.add(normalizeOrigin(withScheme));
+    }
+  }
+  return origins;
+}
+
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
   origin: (origin, callback) => {
-    const allowed = (process.env.CORS_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
-    if (
-      !origin ||
-      origin === 'https://web-digisquares1.vercel.app' ||
-      allowed.includes(origin) ||
-      (process.env.NODE_ENV !== 'production' && (origin.includes('localhost') || origin.includes('127.0.0.1')))
-    ) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
+    if (!origin) return callback(null, true);
+    const normalized = normalizeOrigin(origin);
+    const allowed = getAllowedOrigins();
+    const isLocalDev =
+      process.env.NODE_ENV !== 'production' &&
+      (normalized.startsWith('http://localhost:') ||
+        normalized.startsWith('http://127.0.0.1:') ||
+        normalized === 'http://localhost' ||
+        normalized === 'http://127.0.0.1');
+
+    if (allowed.has(normalized) || isLocalDev) {
+      return callback(null, true);
     }
+    logger.warn({ origin: normalized, allowedCount: allowed.size }, 'CORS rejected unauthorized origin');
+    return callback(new Error('Not allowed by CORS'));
   },
-  credentials: true
+  credentials: true,
 }));
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }));
 app.use(express.json({ limit: '10mb' }));
