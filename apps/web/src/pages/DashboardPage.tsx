@@ -8,12 +8,13 @@ import {
 import {
   TrendingUp, Receipt, Boxes, AlertTriangle, ShoppingBag, Truck,
   HeartHandshake, Percent, ArrowRight, RefreshCw, Plus, PackageCheck,
+  ArrowUpRight, Layers, Users, BarChart3, Clock,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, formatDateIN, formatNumberIN, getApiErrorMessage } from '../lib/format'
 import { useAuthStore } from '../store/authStore'
 import {
-  PageHeader, StatCard, StatusBadge, Button, SearchableCombobox,
+  StatusBadge, Button, SearchableCombobox,
   Card, CardHeader, CardTitle, CardDescription, CardContent,
   StatCardsSkeleton, ErrorState, EmptyState,
 } from '../components/ui'
@@ -24,6 +25,73 @@ const PERIOD_LABELS: Record<'today' | '7d' | '30d', string> = {
   today: 'Today',
   '7d': 'Last 7 days',
   '30d': 'Last 30 days',
+}
+
+function formatCompactINR(v: number): string {
+  if (v >= 100000) return `₹${(v / 100000).toFixed(1)}L`
+  if (v >= 1000) return `₹${(v / 1000).toFixed(1)}k`
+  return `₹${Math.round(v)}`
+}
+
+function SalesTooltip({ active, payload, label }: any) {
+  if (!active || !payload?.length) return null
+  const row = payload[0]?.payload
+  return (
+    <div className="bg-slate-900 text-white rounded-lg px-3 py-2 shadow-lg border border-slate-800 text-xs space-y-0.5">
+      <p className="text-slate-400 font-medium">{label}</p>
+      <p className="text-sm font-semibold tabular-nums">{formatINR(row?.amount ?? 0)}</p>
+      {row?.bills !== undefined && (
+        <p className="text-[11px] text-teal-300 tabular-nums">
+          {formatNumberIN(row.bills)} {Number(row.bills) === 1 ? 'bill' : 'bills'}
+        </p>
+      )}
+    </div>
+  )
+}
+
+interface KpiTileProps {
+  label: string
+  value: string
+  subtext: string
+  icon: React.ReactNode
+  accent?: 'teal' | 'emerald' | 'amber' | 'rose' | 'slate'
+  onClick?: () => void
+}
+
+function KpiTile({ label, value, subtext, icon, accent = 'slate', onClick }: KpiTileProps) {
+  const iconStyles: Record<string, string> = {
+    teal: 'bg-teal-50 text-teal-700 ring-1 ring-teal-200/70',
+    emerald: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70',
+    amber: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/70',
+    rose: 'bg-red-50 text-red-600 ring-1 ring-red-200/70',
+    slate: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200/70',
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group w-full h-full text-left bg-white rounded-xl border border-slate-200/90 shadow-card p-4 flex flex-col justify-between gap-3 hover:border-slate-300 hover:shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-tight">
+          {label}
+        </span>
+        <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${iconStyles[accent]}`}>
+          {icon}
+        </span>
+      </div>
+      <div>
+        <p className="text-xl font-semibold text-slate-900 tabular-nums tracking-tight">
+          {value}
+        </p>
+        <div className="mt-1.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-xs text-slate-500">
+          <span className="truncate">{subtext}</span>
+          <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-teal-600 shrink-0 transition-colors" />
+        </div>
+      </div>
+    </button>
+  )
 }
 
 export function DashboardPage() {
@@ -105,7 +173,6 @@ export function DashboardPage() {
     qc.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
-  // Stock distribution segments (%)
   const availPct = totalStock > 0 ? Math.round((availableStock / totalStock) * 100) : 0
   const dispPct = totalStock > 0 ? Math.round((displayStock / totalStock) * 100) : 0
   const dmgPct = totalStock > 0 ? Math.max(0, 100 - availPct - dispPct) : 0
@@ -120,109 +187,146 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* A. Dashboard Header & Quick Actions */}
-      <PageHeader
-        title={greetingText}
-        description="Real-time footwear retail overview across sales, inventory, purchasing, and payables."
-        secondaryActions={
-          <div className="flex items-center gap-2 flex-wrap">
-            {stores.length > 1 && (
-              <div className="w-44">
-                <SearchableCombobox
-                  options={[
-                    { value: 'ALL', label: 'All stores' },
-                    ...stores.map((s) => ({ value: s.id, label: s.name })),
-                  ]}
-                  value={storeId}
-                  onChange={setStoreId}
-                />
-              </div>
-            )}
-            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-xs">
-              {(
-                [
-                  ['today', 'Today'],
-                  ['7d', '7 days'],
-                  ['30d', '30 days'],
-                ] as const
-              ).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setPeriod(k)}
-                  className={
-                    period === k
-                      ? 'px-3 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white'
-                      : 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900'
-                  }
-                >
-                  {lbl}
-                </button>
-              ))}
+      {/* 1. Executive Dashboard Header */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between pb-5 border-b border-slate-200/90">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
+              {greetingText}
+            </h1>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200/70 text-[11px] font-medium">
+              <Clock className="w-3 h-3" />
+              {PERIOD_LABELS[period]}
+            </span>
+          </div>
+          <p className="text-sm text-slate-500">
+            Executive retail intelligence across sales, footwear stock, purchasing, and payables.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {stores.length > 1 && (
+            <div className="w-44">
+              <SearchableCombobox
+                options={[
+                  { value: 'ALL', label: 'All stores' },
+                  ...stores.map((s) => ({ value: s.id, label: s.name })),
+                ]}
+                value={storeId}
+                onChange={setStoreId}
+              />
             </div>
+          )}
+
+          <div
+            role="group"
+            aria-label="Date period"
+            className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200/80"
+          >
+            {(
+              [
+                ['today', 'Today'],
+                ['7d', '7 days'],
+                ['30d', '30 days'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPeriod(k)}
+                className={
+                  period === k
+                    ? 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs'
+                    : 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900'
+                }
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefreshAll}
+            loading={fetchingKpis}
+            aria-label="Refresh dashboard"
+            icon={<RefreshCw className="w-3.5 h-3.5" />}
+          >
+            Refresh
+          </Button>
+
+          {hasPermission('purchases.create') && (
             <Button
               variant="outline"
-              size="sm"
-              onClick={handleRefreshAll}
-              loading={fetchingKpis}
-              icon={<RefreshCw className="w-3.5 h-3.5" />}
+              size="md"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={() => navigate('/purchases/new')}
             >
-              Refresh
+              New Purchase
             </Button>
-          </div>
-        }
-        primaryAction={
-          <div className="flex items-center gap-2 flex-wrap">
-            {hasPermission('purchases.create') && (
-              <Button
-                variant="outline"
-                size="md"
-                icon={<Plus className="w-4 h-4" />}
-                onClick={() => navigate('/purchases/new')}
-              >
-                New Purchase
-              </Button>
-            )}
-            {hasPermission('sales.create') && (
-              <Button
-                variant="primary"
-                size="md"
-                icon={<ShoppingBag className="w-4 h-4" />}
-                onClick={() => navigate('/sales/pos')}
-              >
-                New Sale
-              </Button>
-            )}
-          </div>
-        }
-      />
+          )}
+          {hasPermission('sales.create') && (
+            <Button
+              variant="primary"
+              size="md"
+              icon={<ShoppingBag className="w-4 h-4" />}
+              onClick={() => navigate('/sales/pos')}
+            >
+              New Sale
+            </Button>
+          )}
+        </div>
+      </div>
 
-      {/* Quick Action Shortcuts Bar */}
+      {/* 2. Quick Actions Command Strip */}
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs font-medium text-slate-500 mr-1">Quick actions:</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+          Quick jump
+        </span>
         {hasPermission('masters.create') && (
-          <Button size="sm" variant="secondary" onClick={() => navigate('/masters/articles/new')}>
-            + Add Article
-          </Button>
+          <button
+            type="button"
+            onClick={() => navigate('/masters/articles/new')}
+            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 text-teal-600" />
+            Add Article
+          </button>
         )}
         {hasPermission('inventory.view') && (
-          <Button size="sm" variant="secondary" onClick={() => navigate('/inventory')}>
-            View Inventory
-          </Button>
+          <button
+            type="button"
+            onClick={() => navigate('/inventory')}
+            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <Layers className="w-3.5 h-3.5 text-slate-500" />
+            Inventory Stock
+          </button>
         )}
         {hasPermission('customers.view') && (
-          <Button size="sm" variant="secondary" onClick={() => navigate('/customers')}>
+          <button
+            type="button"
+            onClick={() => navigate('/customers')}
+            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <Users className="w-3.5 h-3.5 text-slate-500" />
             Customers
-          </Button>
+          </button>
         )}
         {hasPermission('reports.view') && (
-          <Button size="sm" variant="secondary" onClick={() => navigate('/reports')}>
-            Reports
-          </Button>
+          <button
+            type="button"
+            onClick={() => navigate('/reports')}
+            className="h-8 px-3 rounded-lg bg-white border border-slate-200 hover:border-teal-300 hover:text-teal-700 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-slate-500" />
+            Reports &amp; Exports
+          </button>
         )}
       </div>
 
-      {/* B. Top KPI Strip (6 focused business KPIs) */}
+      {/* 3. KPI Overview Strip (6 Cards) */}
       {loadingKpis ? (
         <StatCardsSkeleton count={6} />
       ) : kpisError ? (
@@ -233,77 +337,77 @@ export function DashboardPage() {
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-          <StatCard
+          <KpiTile
             label={`${PERIOD_LABELS[period]} Sales`}
             value={formatINR(periodSales)}
             subtext={`${formatNumberIN(periodBills)} completed ${periodBills === 1 ? 'bill' : 'bills'}`}
             icon={<TrendingUp className="w-4 h-4" />}
-            tone="teal"
+            accent="teal"
             onClick={() => navigate('/sales')}
           />
-          <StatCard
-            label="Average Bill Value"
+          <KpiTile
+            label="Avg Bill Value"
             value={formatINR(avgBill)}
             subtext={periodBills > 0 ? `${PERIOD_LABELS[period]} ticket average` : 'No bills in period'}
             icon={<Receipt className="w-4 h-4" />}
-            tone="default"
+            accent="slate"
             onClick={() => navigate('/sales')}
           />
-          <StatCard
+          <KpiTile
             label="Available Stock"
             value={`${formatNumberIN(availableStock)} prs`}
-            subtext={`${formatNumberIN(totalStock)} total across ${formatNumberIN(activeSkusCount)} SKUs`}
+            subtext={`${formatNumberIN(totalStock)} total · ${formatNumberIN(activeSkusCount)} SKUs`}
             icon={<Boxes className="w-4 h-4" />}
-            tone="success"
+            accent="emerald"
             onClick={() => navigate('/inventory')}
           />
-          <StatCard
+          <KpiTile
             label="Stock Valuation"
             value={formatINR(kpis.inventoryValuation ?? 0)}
-            subtext={`Est. MRP margin: ${Number(kpis.grossMarginPct ?? 0).toFixed(1)}%`}
+            subtext={`MRP margin: ${Number(kpis.grossMarginPct ?? 0).toFixed(1)}%`}
             icon={<Percent className="w-4 h-4" />}
-            tone="default"
+            accent="slate"
             onClick={() => navigate('/reports')}
           />
-          <StatCard
+          <KpiTile
             label="Vendor Payables"
             value={formatINR(vendorOutstanding)}
             subtext={
               pendingPurchases > 0 || pendingPoCount > 0
-                ? `${pendingPurchases} draft bills · ${pendingPoCount} open POs`
-                : 'Supplier balances due'
+                ? `${pendingPurchases} drafts · ${pendingPoCount} open POs`
+                : 'Supplier dues'
             }
             icon={<Truck className="w-4 h-4" />}
-            tone={vendorOutstanding > 0 ? 'danger' : 'default'}
+            accent={vendorOutstanding > 0 ? 'rose' : 'slate'}
             onClick={() => navigate('/vendors')}
           />
-          <StatCard
-            label="Customer Receivables"
+          <KpiTile
+            label="Receivables"
             value={formatINR(customerOutstanding)}
-            subtext="Outstanding credit due"
+            subtext="Customer credit due"
             icon={<HeartHandshake className="w-4 h-4" />}
-            tone={customerOutstanding > 0 ? 'warning' : 'default'}
+            accent={customerOutstanding > 0 ? 'amber' : 'slate'}
             onClick={() => navigate('/customers')}
           />
         </div>
       )}
 
-      {/* C & D. Sales Performance + Inventory Health */}
+      {/* 4. Sales Analytics & Inventory Health */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-8">
           <CardHeader>
             <div>
               <CardTitle>Sales Performance</CardTitle>
               <CardDescription>
-                {period === '30d' ? 'Daily gross turnover (last 30 days)' : 'Daily gross turnover (last 7 days)'}
+                {period === '30d' ? 'Daily gross retail turnover · Last 30 days' : 'Daily gross retail turnover · Last 7 days'}
               </CardDescription>
             </div>
             <button
               type="button"
               onClick={() => navigate('/reports')}
-              className="text-xs font-medium text-teal-700 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
             >
-              Sales report <ArrowRight className="w-3 h-3" />
+              Sales report <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </CardHeader>
           <CardContent>
@@ -323,20 +427,36 @@ export function DashboardPage() {
             ) : (
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={trendData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#64748B' }} />
-                    <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
-                    <Tooltip
-                      formatter={(v: any) => [formatINR(v), 'Sales']}
-                      labelFormatter={(lbl) => `Date: ${lbl}`}
+                  <AreaChart data={trendData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="salesTealFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0D9488" stopOpacity={0.22} />
+                        <stop offset="95%" stopColor="#0D9488" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="#F1F5F9" />
+                    <XAxis
+                      dataKey="date"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      dy={6}
                     />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      tickFormatter={formatCompactINR}
+                      width={52}
+                    />
+                    <Tooltip content={<SalesTooltip />} />
                     <Area
                       type="monotone"
                       dataKey="amount"
                       stroke="#0D9488"
-                      fill="#CCFBF1"
+                      fill="url(#salesTealFill)"
                       strokeWidth={2}
+                      activeDot={{ r: 4, fill: '#0D9488', stroke: '#FFFFFF', strokeWidth: 2 }}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -345,30 +465,37 @@ export function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-4">
+        <Card className="lg:col-span-4 flex flex-col">
           <CardHeader>
             <div>
               <CardTitle>Inventory Health</CardTitle>
-              <CardDescription>Pair distribution &amp; stock status</CardDescription>
+              <CardDescription>Stock distribution across store</CardDescription>
             </div>
             <button
               type="button"
               onClick={() => navigate('/inventory')}
-              className="text-xs font-medium text-teal-700 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
             >
-              Stock <ArrowRight className="w-3 h-3" />
+              View stock <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Stacked Distribution Bar */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-600">
-                <span>Total stock on hand</span>
-                <span className="font-semibold text-slate-900 tabular-nums">
-                  {formatNumberIN(totalStock)} pairs
+          <CardContent className="flex-1 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Total On Hand
+                  </p>
+                  <p className="text-2xl font-semibold text-slate-900 tabular-nums mt-0.5">
+                    {formatNumberIN(totalStock)} <span className="text-sm font-normal text-slate-500">pairs</span>
+                  </p>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium tabular-nums">
+                  {formatNumberIN(activeSkusCount)} active SKUs
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+
+              <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex gap-px">
                 {totalStock > 0 && (
                   <>
                     <div
@@ -389,44 +516,62 @@ export function DashboardPage() {
                   </>
                 )}
               </div>
-              <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-600">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-teal-600" /> Available ({formatNumberIN(availableStock)})
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-sky-500" /> Display ({formatNumberIN(displayStock)})
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-red-500" /> Damaged ({formatNumberIN(damagedStock)})
-                </span>
+
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="rounded-lg bg-slate-50 border border-slate-100 p-2">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <span className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />
+                    Available
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                    {formatNumberIN(availableStock)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-100 p-2">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+                    Display
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                    {formatNumberIN(displayStock)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-100 p-2">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                    Damaged
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
+                    {formatNumberIN(damagedStock)}
+                  </p>
+                </div>
               </div>
             </div>
 
-            {/* Key Stock Counters */}
-            <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2 text-sm">
-              <div className="py-2 flex items-center justify-between">
-                <span className="text-slate-600">Low stock SKUs (≤5 prs)</span>
+            <div className="divide-y divide-slate-100 border-t border-slate-100 text-xs">
+              <div className="py-2.5 flex items-center justify-between">
+                <span className="text-slate-600">Low stock SKUs (≤5 pairs)</span>
                 <button
                   type="button"
                   onClick={() => navigate('/inventory?filter=LOW')}
-                  className="font-semibold tabular-nums text-amber-700 hover:underline"
+                  className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 font-semibold tabular-nums hover:bg-amber-100"
                 >
                   {formatNumberIN(lowStockCount)}
                 </button>
               </div>
-              <div className="py-2 flex items-center justify-between">
+              <div className="py-2.5 flex items-center justify-between">
                 <span className="text-slate-600">Out-of-stock SKUs</span>
                 <button
                   type="button"
                   onClick={() => navigate('/inventory')}
-                  className="font-semibold tabular-nums text-red-600 hover:underline"
+                  className="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200/80 font-semibold tabular-nums hover:bg-red-100"
                 >
                   {formatNumberIN(outOfStockCount)}
                 </button>
               </div>
-              <div className="py-2 flex items-center justify-between">
+              <div className="pt-2.5 flex items-center justify-between">
                 <span className="text-slate-600">Retail MRP value</span>
-                <span className="font-semibold tabular-nums text-slate-900">
+                <span className="font-semibold text-sm tabular-nums text-slate-900">
                   {formatINR(kpis.inventoryMrpValue ?? 0)}
                 </span>
               </div>
@@ -435,37 +580,40 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* E & F. Operational Alerts + Purchasing & Vendor Overview */}
+      {/* 5. Operational Alerts + Purchasing & Payables */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-6">
           <CardHeader>
             <div>
               <CardTitle>Attention Required</CardTitle>
-              <CardDescription>Live operational alerts &amp; pending actions</CardDescription>
+              <CardDescription>Operational priorities computed from live store data</CardDescription>
             </div>
             <button
               type="button"
               onClick={() => navigate('/notifications')}
-              className="text-xs font-medium text-teal-700 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
             >
-              All alerts <ArrowRight className="w-3 h-3" />
+              All alerts <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </CardHeader>
           <CardContent>
             {!hasAlerts ? (
-              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3.5 flex items-center gap-3 text-sm text-emerald-800">
+              <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/80 px-4 py-4 flex items-center gap-3 text-sm text-emerald-800">
                 <PackageCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>All clear — no low stock alerts, draft bills, or overdue balances.</span>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {lowStockCount > 0 && (
-                  <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-3 text-sm">
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-amber-500 flex items-center justify-between gap-3 text-sm">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span className="text-amber-950 truncate">
-                        {formatNumberIN(lowStockCount)} stock {lowStockCount === 1 ? 'position' : 'positions'} at ≤5 pairs
-                      </span>
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900 truncate">Low stock alert</p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {formatNumberIN(lowStockCount)} stock {lowStockCount === 1 ? 'position' : 'positions'} at ≤5 pairs
+                        </p>
+                      </div>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => navigate('/inventory?filter=LOW')}>
                       Restock
@@ -473,40 +621,52 @@ export function DashboardPage() {
                   </div>
                 )}
                 {outOfStockCount > 0 && (
-                  <div className="p-3 rounded-lg bg-red-50/70 border border-red-200 flex items-center justify-between gap-3 text-sm">
-                    <span className="text-red-900 truncate">
-                      {formatNumberIN(outOfStockCount)} active SKUs out of stock
-                    </span>
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-red-500 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 truncate">Out-of-stock SKUs</p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {formatNumberIN(outOfStockCount)} active footwear SKUs have 0 stock
+                      </p>
+                    </div>
                     <Button size="sm" variant="outline" onClick={() => navigate('/purchases/new')}>
                       Order
                     </Button>
                   </div>
                 )}
                 {pendingPurchases > 0 && (
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-sm">
-                    <span className="text-slate-800 truncate">
-                      {formatNumberIN(pendingPurchases)} draft purchase {pendingPurchases === 1 ? 'bill' : 'bills'} awaiting inward
-                    </span>
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-teal-500 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 truncate">Draft purchase bills</p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {formatNumberIN(pendingPurchases)} {pendingPurchases === 1 ? 'bill' : 'bills'} awaiting goods inward
+                      </p>
+                    </div>
                     <Button size="sm" variant="outline" onClick={() => navigate('/purchases')}>
                       Finalise
                     </Button>
                   </div>
                 )}
                 {vendorOutstanding > 0 && (
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-sm">
-                    <span className="text-slate-800 truncate">
-                      Supplier payables due: <strong className="tabular-nums">{formatINR(vendorOutstanding)}</strong>
-                    </span>
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-slate-400 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 truncate">Supplier payables due</p>
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        Total outstanding: <span className="font-semibold text-slate-700">{formatINR(vendorOutstanding)}</span>
+                      </p>
+                    </div>
                     <Button size="sm" variant="outline" onClick={() => navigate('/vendors')}>
                       Payables
                     </Button>
                   </div>
                 )}
                 {customerOutstanding > 0 && (
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-sm">
-                    <span className="text-slate-800 truncate">
-                      Customer credit due: <strong className="tabular-nums">{formatINR(customerOutstanding)}</strong>
-                    </span>
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-amber-500 flex items-center justify-between gap-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 truncate">Customer credit due</p>
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        Receivable balance: <span className="font-semibold text-slate-700">{formatINR(customerOutstanding)}</span>
+                      </p>
+                    </div>
                     <Button size="sm" variant="outline" onClick={() => navigate('/customers')}>
                       Collect
                     </Button>
@@ -518,7 +678,7 @@ export function DashboardPage() {
                   .map((ins: any, i: number) => (
                     <div
                       key={ins.id || i}
-                      className="p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-3 text-sm"
+                      className="p-3 rounded-lg bg-white border border-slate-200 border-l-2 border-l-sky-500 flex items-center justify-between gap-3 text-sm"
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-slate-900 truncate">{ins.title}</p>
@@ -540,19 +700,32 @@ export function DashboardPage() {
           <CardHeader>
             <div>
               <CardTitle>Purchasing &amp; Payables</CardTitle>
-              <CardDescription>
-                {pendingPoCount > 0 ? `${pendingPoCount} open POs · ` : ''}Recent goods inward &amp; supplier bills
-              </CardDescription>
+              <CardDescription>Recent supplier bills &amp; open purchase orders</CardDescription>
             </div>
             <button
               type="button"
               onClick={() => navigate('/purchases')}
-              className="text-xs font-medium text-teal-700 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
             >
-              All purchases <ArrowRight className="w-3 h-3" />
+              All purchases <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2.5 flex items-center justify-between">
+                <span className="text-xs text-slate-500">Draft Bills</span>
+                <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                  {formatNumberIN(pendingPurchases)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2.5 flex items-center justify-between">
+                <span className="text-xs text-slate-500">Open POs</span>
+                <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                  {formatNumberIN(pendingPoCount)}
+                </span>
+              </div>
+            </div>
+
             {recentPurchases.length === 0 ? (
               <EmptyState
                 title="No purchase bills yet"
@@ -566,7 +739,7 @@ export function DashboardPage() {
                 }
               />
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-100 border-t border-slate-100">
                 {recentPurchases.map((p: any, idx: number) => (
                   <div
                     key={p.id || idx}
@@ -577,11 +750,11 @@ export function DashboardPage() {
                         <span className="font-mono text-xs font-medium text-teal-700">
                           {p.document_number || p.bill_number || String(p.id).slice(0, 10)}
                         </span>
-                        <span className="text-slate-700 font-medium truncate">
+                        <span className="text-slate-800 font-medium truncate">
                           {p.vendor_name || 'Supplier'}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-400 mt-0.5">
                         Bill {p.bill_number || '—'} · {formatDateIN(p.bill_date)}
                       </p>
                     </div>
@@ -599,20 +772,20 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* G. Recent Sales Activity + Payment Mode Split */}
+      {/* 6. Recent Sales Invoices & Payment Mode Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-8">
           <CardHeader>
             <div>
               <CardTitle>Recent Sales Invoices</CardTitle>
-              <CardDescription>Latest completed and settled POS bills</CardDescription>
+              <CardDescription>Latest settled POS bills</CardDescription>
             </div>
             <button
               type="button"
               onClick={() => navigate('/sales')}
-              className="text-xs font-medium text-teal-700 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline inline-flex items-center gap-1"
             >
-              All sales <ArrowRight className="w-3 h-3" />
+              All sales <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </CardHeader>
           <CardContent>
@@ -629,24 +802,24 @@ export function DashboardPage() {
                 }
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto -mx-5 px-5">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500">
-                      <th className="pb-2.5 pr-3">Invoice</th>
-                      <th className="pb-2.5 pr-3">Customer</th>
-                      <th className="pb-2.5 pr-3">Date</th>
-                      <th className="pb-2.5 pr-3">Status</th>
-                      <th className="pb-2.5 text-right">Amount</th>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="py-2.5 pl-3 pr-3 rounded-tl-lg">Invoice</th>
+                      <th className="py-2.5 pr-3">Customer</th>
+                      <th className="py-2.5 pr-3">Date</th>
+                      <th className="py-2.5 pr-3">Status</th>
+                      <th className="py-2.5 pl-3 pr-3 text-right rounded-tr-lg">Amount</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {recentSales.slice(0, 6).map((s: any, idx: number) => (
-                      <tr key={s.id || idx} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 pr-3 font-mono text-xs font-medium text-teal-700 whitespace-nowrap">
+                      <tr key={s.id || idx} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-2.5 pl-3 pr-3 font-mono text-xs font-medium text-teal-700 whitespace-nowrap">
                           {s.document_number || s.docNumber || String(s.id).slice(0, 10)}
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-700 truncate max-w-[180px]">
+                        <td className="py-2.5 pr-3 text-slate-800 font-medium truncate max-w-[180px]">
                           {s.customer_name || s.customer?.name || 'Walk-in'}
                         </td>
                         <td className="py-2.5 pr-3 text-xs text-slate-500 whitespace-nowrap">
@@ -655,7 +828,7 @@ export function DashboardPage() {
                         <td className="py-2.5 pr-3">
                           <StatusBadge status={s.status || 'COMPLETED'} />
                         </td>
-                        <td className="py-2.5 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                        <td className="py-2.5 pl-3 pr-3 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                           {formatINR(s.total_amount ?? s.totalAmount ?? 0)}
                         </td>
                       </tr>
@@ -681,8 +854,8 @@ export function DashboardPage() {
                 description="Payment mode breakdown appears once POS bills are settled."
               />
             ) : (
-              <div className="space-y-3">
-                <div className="h-44 w-full">
+              <div className="space-y-4">
+                <div className="relative h-44 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
@@ -691,9 +864,11 @@ export function DashboardPage() {
                         nameKey="mode"
                         cx="50%"
                         cy="50%"
-                        innerRadius={40}
-                        outerRadius={70}
+                        innerRadius={48}
+                        outerRadius={72}
                         paddingAngle={2}
+                        stroke="#FFFFFF"
+                        strokeWidth={2}
                       >
                         {paymentSplit.map((_entry, idx) => (
                           <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
@@ -702,12 +877,21 @@ export function DashboardPage() {
                       <Tooltip formatter={(v: any) => formatINR(v)} />
                     </PieChart>
                   </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                      Settled
+                    </span>
+                    <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                      {formatCompactINR(totalPayments)}
+                    </span>
+                  </div>
                 </div>
+
                 <div className="divide-y divide-slate-100 text-xs">
                   {paymentSplit.map((p, idx) => {
                     const pct = totalPayments > 0 ? Math.round((Number(p.amount || 0) / totalPayments) * 100) : 0
                     return (
-                      <div key={p.mode || idx} className="py-1.5 flex items-center justify-between gap-2">
+                      <div key={p.mode || idx} className="py-2 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -716,7 +900,8 @@ export function DashboardPage() {
                           {p.mode}
                         </span>
                         <span className="tabular-nums text-slate-900 font-semibold">
-                          {formatINR(p.amount)} <span className="text-slate-400 font-normal">({pct}%)</span>
+                          {formatINR(p.amount)}{' '}
+                          <span className="text-slate-400 font-normal">({pct}%)</span>
                         </span>
                       </div>
                     )
