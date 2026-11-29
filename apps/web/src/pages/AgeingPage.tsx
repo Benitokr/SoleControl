@@ -1,85 +1,147 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Hourglass, Plus, Tag } from 'lucide-react'
+import { Hourglass, Plus, Sparkles, Pencil, Power, CheckCircle2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, getApiErrorMessage } from '../lib/format'
 import {
-  PageHeader, StatCard, DataTable, Button, Drawer, FormField,
-  StatusBadge, ColumnDef, inputBaseClass,
+  PageHeader, StatCard, DataTable, Button, Drawer, FormField, FilterBar,
+  StatusBadge, SearchableCombobox, HubTabs, ColumnDef, inputBaseClass,
 } from '../components/ui'
 import { AgeingBadge } from '../components/footwear'
 
 export function AgeingPage() {
   const qc = useQueryClient()
+  const [tab, setTab] = useState<'stock' | 'rules' | 'recommendations'>('stock')
   const [bucket, setBucket] = useState<'ALL' | '0-30' | '31-60' | '61-90' | '90+'>('ALL')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [search, setSearch] = useState('')
+  const [selectedRow, setSelectedRow] = useState<any | null>(null)
+
+  // Rule drawer (create / edit)
   const [showRuleDrawer, setShowRuleDrawer] = useState(false)
+  const [editingRule, setEditingRule] = useState<any | null>(null)
   const [label, setLabel] = useState('Clearance 20% Off')
   const [thresholdDays, setThresholdDays] = useState(90)
   const [discountPct, setDiscountPct] = useState(20)
+  const [categoryId, setCategoryId] = useState('')
 
-  const { data: heatmapData, isLoading, error, refetch } = useQuery({
+  const { data: heatmapPayload, isLoading, error, refetch } = useQuery({
     queryKey: ['ageing-heatmap'],
-    queryFn: () => api.get('/ageing/heatmap').then((r) => r.data?.data ?? []),
+    queryFn: () => api.get('/ageing/heatmap').then((r) => r.data ?? {}),
   })
 
-  const { data: rulesData } = useQuery({
+  const { data: rulesData, isLoading: rulesLoading } = useQuery({
     queryKey: ['ageing-rules'],
     queryFn: () => api.get('/ageing/rules').then((r) => r.data?.data ?? []),
   })
 
-  const rows: any[] = Array.isArray(heatmapData) ? heatmapData : []
+  const { data: recsData, isLoading: recsLoading } = useQuery({
+    queryKey: ['ageing-recommendations'],
+    queryFn: () => api.get('/ageing/recommendations').then((r) => r.data?.data ?? []),
+  })
+
+  const { data: categoriesData } = useQuery({
+    queryKey: ['masters', 'categories'],
+    queryFn: () => api.get('/masters/categories').then((r) => r.data?.data ?? []),
+  })
+
+  const heatmapRows: any[] = Array.isArray(heatmapPayload?.data) ? heatmapPayload.data : []
+  const stockItems: any[] = Array.isArray(heatmapPayload?.items) ? heatmapPayload.items : []
   const rules: any[] = Array.isArray(rulesData) ? rulesData : []
+  const recommendations: any[] = Array.isArray(recsData) ? recsData : []
+  const categories: any[] = Array.isArray(categoriesData) ? categoriesData : []
 
-  const b0_30 = rows.filter((h) => Number(h.age_days || 0) <= 30)
-  const b31_60 = rows.filter((h) => Number(h.age_days || 0) > 30 && Number(h.age_days || 0) <= 60)
-  const b61_90 = rows.filter((h) => Number(h.age_days || 0) > 60 && Number(h.age_days || 0) <= 90)
-  const b90_plus = rows.filter((h) => Number(h.age_days || 0) > 90)
+  const b0_30 = stockItems.filter((h) => Number(h.ageDays || 0) <= 30)
+  const b31_60 = stockItems.filter((h) => Number(h.ageDays || 0) > 30 && Number(h.ageDays || 0) <= 60)
+  const b61_90 = stockItems.filter((h) => Number(h.ageDays || 0) > 60 && Number(h.ageDays || 0) <= 90)
+  const b90_plus = stockItems.filter((h) => Number(h.ageDays || 0) > 90)
 
-  const filtered = useMemo(() => {
-    if (bucket === '0-30') return b0_30
-    if (bucket === '31-60') return b31_60
-    if (bucket === '61-90') return b61_90
-    if (bucket === '90+') return b90_plus
-    return rows
-  }, [bucket, rows, b0_30, b31_60, b61_90, b90_plus])
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const byBucket =
+      bucket === '0-30'
+        ? b0_30
+        : bucket === '31-60'
+          ? b31_60
+          : bucket === '61-90'
+            ? b61_90
+            : bucket === '90+'
+              ? b90_plus
+              : stockItems
+    if (!q) return byBucket
+    return byBucket.filter(
+      (r) =>
+        String(r.sku || '').toLowerCase().includes(q) ||
+        String(r.articleName || '').toLowerCase().includes(q) ||
+        String(r.categoryName || '').toLowerCase().includes(q) ||
+        String(r.locationName || '').toLowerCase().includes(q)
+    )
+  }, [bucket, stockItems, b0_30, b31_60, b61_90, b90_plus, search])
 
-  const createRuleMutation = useMutation({
-    mutationFn: () =>
-      api.post('/ageing/rules', {
+  const openRuleDrawer = (rule?: any) => {
+    setEditingRule(rule ?? null)
+    setLabel(rule?.label || 'Clearance 20% Off')
+    setThresholdDays(Number(rule?.thresholdDays ?? 90))
+    setDiscountPct(Number(rule?.discountPct ?? 20))
+    setCategoryId(rule?.categoryId || '')
+    setShowRuleDrawer(true)
+  }
+
+  const saveRuleMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         label: label.trim(),
         thresholdDays: Number(thresholdDays),
         discountPct: Number(discountPct),
-      }),
+        categoryId: categoryId || null,
+      }
+      return editingRule
+        ? api.put(`/ageing/rules/${editingRule.id}`, payload)
+        : api.post('/ageing/rules', payload)
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['ageing-rules'] })
-      toast.success('Clearance rule saved')
+      toast.success(editingRule ? 'Clearance rule updated' : 'Clearance rule saved')
       setShowRuleDrawer(false)
+      setEditingRule(null)
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to save clearance rule')),
   })
 
-  const createClearanceOfferMutation = useMutation({
-    mutationFn: (skus: string[]) =>
-      api.post('/offers', {
-        name: `Clearance Markdown (${skus.length} SKUs)`,
-        scopeType: 'FOOTWEAR_SKU',
-        discountType: 'PERCENTAGE',
-        discountValue: 20,
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['offers'] })
-      toast.success('Clearance offer created for selected SKUs')
-      setSelectedIds([])
+  const toggleRuleMutation = useMutation({
+    mutationFn: (r: any) =>
+      api.post(`/ageing/rules/${r.id}/${r.isActive === false ? 'activate' : 'deactivate'}`),
+    onSuccess: (_res, r) => {
+      qc.invalidateQueries({ queryKey: ['ageing-rules'] })
+      toast.success(r.isActive === false ? 'Rule activated' : 'Rule deactivated')
     },
-    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to create clearance offer')),
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to update rule status')),
+  })
+
+  const computeMutation = useMutation({
+    mutationFn: () => api.post('/ageing/compute-recommendations', {}),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['ageing-recommendations'] })
+      const count = res.data?.data?.computed ?? 0
+      toast.success(`Computed ${count} clearance recommendation(s)`)
+      setTab('recommendations')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to compute recommendations')),
+  })
+
+  const acceptRecMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/ageing/recommendations/${id}/accept`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ageing-recommendations'] })
+      toast.success('Clearance recommendation accepted')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to accept recommendation')),
   })
 
   const sumVal = (arr: any[]) =>
-    arr.reduce((s, x) => s + Number(x.quantity || 0) * Number(x.cost_price || 2400), 0)
+    arr.reduce((s, x) => s + Number(x.quantity || 0) * Number(x.costPrice || 0), 0)
 
-  const columns: ColumnDef<any>[] = [
+  const stockColumns: ColumnDef<any>[] = [
     {
       id: 'sku',
       header: 'SKU',
@@ -87,37 +149,93 @@ export function AgeingPage() {
     },
     {
       id: 'article',
-      header: 'Article',
-      cell: (r) => <span className="font-medium text-slate-900">{r.article_name || r.articleName || 'Footwear'}</span>,
+      header: 'Article & Category',
+      cell: (r) => (
+        <div>
+          <p className="font-medium text-slate-900">{r.articleName}</p>
+          <p className="text-xs text-slate-500">{r.categoryName} · {r.locationName}</p>
+        </div>
+      ),
     },
     {
       id: 'age',
       header: 'Days in stock',
       sortable: true,
-      accessor: (r) => Number(r.age_days || 0),
-      cell: (r) => <AgeingBadge days={Number(r.age_days || 0)} />,
+      accessor: (r) => Number(r.ageDays || 0),
+      cell: (r) => <AgeingBadge days={Number(r.ageDays || 0)} />,
     },
     {
       id: 'qty',
       header: 'Pairs',
       align: 'right',
-      cell: (r) => Number(r.quantity || 0),
+      cell: (r) => <span className="tabular-nums">{Number(r.quantity || 0)}</span>,
     },
     {
       id: 'value',
-      header: 'Stock value',
+      header: 'Cost value',
       align: 'right',
-      cell: (r) => formatINR(Number(r.quantity || 0) * Number(r.cost_price || 2400)),
+      cell: (r) => formatINR(Number(r.quantity || 0) * Number(r.costPrice || 0)),
+    },
+  ]
+
+  const recColumns: ColumnDef<any>[] = [
+    {
+      id: 'sku',
+      header: 'Variant',
+      cell: (r) => (
+        <div>
+          <p className="font-mono text-xs text-teal-700">{r.variant?.sku || r.variantId}</p>
+          <p className="text-xs text-slate-500">{r.variant?.article?.name || 'Footwear'} · {r.location?.name || 'Main Store'}</p>
+        </div>
+      ),
     },
     {
-      id: 'markdown',
-      header: 'Suggested markdown',
+      id: 'age',
+      header: 'Age',
+      cell: (r) => <AgeingBadge days={Number(r.ageDays || 0)} />,
+    },
+    {
+      id: 'qty',
+      header: 'Qty',
       align: 'right',
-      cell: (r) => {
-        const d = Number(r.age_days || 0)
-        const pct = d > 90 ? 25 : d > 60 ? 15 : d > 30 ? 10 : 0
-        return <StatusBadge status={pct > 0 ? 'PENDING' : 'ACTIVE'} label={pct > 0 ? `${pct}% off` : 'Full price'} />
-      },
+      cell: (r) => <span className="tabular-nums">{r.currentQty ?? 0}</span>,
+    },
+    {
+      id: 'discount',
+      header: 'Suggested Discount',
+      align: 'right',
+      cell: (r) => (
+        <div className="text-right">
+          <span className="font-semibold text-amber-700">{r.suggestedDiscountPct ?? 0}% off</span>
+          {r.variant?.mrp && (
+            <p className="text-xs text-slate-500 tabular-nums">
+              {formatINR(r.variant.mrp)} → {formatINR(Number(r.variant.mrp) * (1 - Number(r.suggestedDiscountPct || 0) / 100))}
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (r) => <StatusBadge status={r.status || 'PENDING'} />,
+    },
+    {
+      id: 'actions',
+      header: '',
+      align: 'right',
+      cell: (r) =>
+        r.status === 'PENDING' ? (
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+            loading={acceptRecMutation.isPending}
+            onClick={() => acceptRecMutation.mutate(r.id)}
+          >
+            Accept
+          </Button>
+        ) : null,
     },
   ]
 
@@ -125,21 +243,38 @@ export function AgeingPage() {
     <div className="space-y-5">
       <PageHeader
         title="Ageing & Clearance"
-        description="Identify slow-moving footwear stock by age bucket and launch targeted clearance markdowns."
+        description="Identify slow-moving footwear stock by age bucket, configure clearance rules, and compute markdown recommendations."
         breadcrumbs={[{ label: 'Inventory' }, { label: 'Ageing & Clearance' }]}
+        secondaryActions={
+          <Button
+            variant="outline"
+            icon={<Sparkles className="w-4 h-4" />}
+            loading={computeMutation.isPending}
+            onClick={() => computeMutation.mutate()}
+          >
+            Compute Recommendations
+          </Button>
+        }
         primaryAction={
-          <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setShowRuleDrawer(true)}>
+          <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => openRuleDrawer()}>
             Add Clearance Rule
           </Button>
         }
       />
 
-      {/* Clickable bucket cards */}
+      <HubTabs
+        tabs={[
+          { key: 'stock', label: `Ageing Stock (${stockItems.length})`, active: tab === 'stock', onClick: () => setTab('stock') },
+          { key: 'rules', label: `Clearance Rules (${rules.length})`, active: tab === 'rules', onClick: () => setTab('rules') },
+          { key: 'recommendations', label: `Recommendations (${recommendations.length})`, active: tab === 'recommendations', onClick: () => setTab('recommendations') },
+        ]}
+      />
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="0–30 days (Fresh)"
           value={formatINR(sumVal(b0_30))}
-          subtext={`${b0_30.length} SKUs`}
+          subtext={`${b0_30.length} variant-locations`}
           tone="success"
           active={bucket === '0-30'}
           onClick={() => setBucket(bucket === '0-30' ? 'ALL' : '0-30')}
@@ -147,7 +282,7 @@ export function AgeingPage() {
         <StatCard
           label="31–60 days"
           value={formatINR(sumVal(b31_60))}
-          subtext={`${b31_60.length} SKUs`}
+          subtext={`${b31_60.length} variant-locations`}
           tone="teal"
           active={bucket === '31-60'}
           onClick={() => setBucket(bucket === '31-60' ? 'ALL' : '31-60')}
@@ -155,7 +290,7 @@ export function AgeingPage() {
         <StatCard
           label="61–90 days (Slow)"
           value={formatINR(sumVal(b61_90))}
-          subtext={`${b61_90.length} SKUs`}
+          subtext={`${b61_90.length} variant-locations`}
           tone="warning"
           active={bucket === '61-90'}
           onClick={() => setBucket(bucket === '61-90' ? 'ALL' : '61-90')}
@@ -163,88 +298,227 @@ export function AgeingPage() {
         <StatCard
           label="90+ days (Deadstock)"
           value={formatINR(sumVal(b90_plus))}
-          subtext={`${b90_plus.length} SKUs`}
+          subtext={`${b90_plus.length} variant-locations`}
           tone="danger"
           active={bucket === '90+'}
           onClick={() => setBucket(bucket === '90+' ? 'ALL' : '90+')}
         />
       </div>
 
-      <DataTable
-        data={filtered}
-        columns={columns}
-        getRowId={(r, i) => r.sku || r.id || String(i)}
-        isLoading={isLoading}
-        error={error}
-        onRetry={refetch}
-        selectable
-        selectedIds={selectedIds}
-        onSelectionChange={setSelectedIds}
-        bulkActions={(sel) => (
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Tag className="w-3.5 h-3.5" />}
-            loading={createClearanceOfferMutation.isPending}
-            onClick={() => createClearanceOfferMutation.mutate(sel.map((x) => x.sku))}
-          >
-            Create Clearance Offer
-          </Button>
-        )}
-        exportFilename="solecontrol-ageing"
-        emptyIcon={<Hourglass className="w-6 h-6" />}
-        emptyTitle="No ageing stock in this bucket"
-        emptyDescription="Click another bucket card above or receive new stock."
-      />
-
-      {rules.length > 0 && (
-        <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-2">
-          <h2 className="text-sm font-semibold text-slate-900">Active Clearance Rules</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {rules.map((r: any) => (
-              <div key={r.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">{r.label}</p>
-                  <p className="text-xs text-slate-500">After {r.threshold_days || r.thresholdDays} days</p>
-                </div>
-                <StatusBadge status="ACTIVE" label={`${r.discount_pct || r.discountPct}% off`} tone="teal" />
+      {tab === 'stock' && (
+        <div className="space-y-4">
+          {heatmapRows.length > 0 && (
+            <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto">
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                Category × Age Bucket Heatmap (Pairs)
               </div>
-            ))}
-          </div>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-500">
+                    <th className="text-left px-4 py-2">Category</th>
+                    <th className="text-right px-3 py-2">0–30d</th>
+                    <th className="text-right px-3 py-2">31–60d</th>
+                    <th className="text-right px-3 py-2">61–90d</th>
+                    <th className="text-right px-3 py-2">91–120d</th>
+                    <th className="text-right px-4 py-2">120+d</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums">
+                  {heatmapRows.map((h: any) => (
+                    <tr key={h.category}>
+                      <td className="px-4 py-2 font-medium text-slate-900">{h.category}</td>
+                      <td className="text-right px-3 py-2">{h['0-30'] || 0}</td>
+                      <td className="text-right px-3 py-2">{h['31-60'] || 0}</td>
+                      <td className="text-right px-3 py-2">{h['61-90'] || 0}</td>
+                      <td className="text-right px-3 py-2">{h['91-120'] || 0}</td>
+                      <td className="text-right px-4 py-2 font-semibold text-red-600">{h['120+'] || 0}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search by SKU, article, category, or location…"
+            onReset={() => {
+              setSearch('')
+              setBucket('ALL')
+            }}
+          />
+
+          <DataTable
+            data={filteredItems}
+            columns={stockColumns}
+            getRowId={(r, i) => `${r.variantId}-${r.locationId || i}`}
+            isLoading={isLoading}
+            error={error}
+            onRetry={refetch}
+            onRowClick={(r) => setSelectedRow(r)}
+            exportFilename="solecontrol-ageing"
+            emptyIcon={<Hourglass className="w-6 h-6" />}
+            emptyTitle="No ageing stock in this bucket"
+            emptyDescription="Select another bucket card or clear your search filter."
+          />
         </div>
       )}
 
+      {tab === 'rules' && (
+        <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Clearance Rules</h2>
+            <Button size="sm" variant="primary" icon={<Plus className="w-3.5 h-3.5" />} onClick={() => openRuleDrawer()}>
+              New Rule
+            </Button>
+          </div>
+          {rulesLoading ? (
+            <p className="text-xs text-slate-500">Loading rules…</p>
+          ) : rules.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">No clearance rules configured yet.</p>
+          ) : (
+            <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg">
+              {rules.map((r: any) => (
+                <div key={r.id} className="p-3.5 flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-slate-900">{r.label || `${r.thresholdDays}+ days`}</span>
+                      <StatusBadge status={r.isActive === false ? 'INACTIVE' : 'ACTIVE'} />
+                      <StatusBadge status="PENDING" label={`${r.discountPct}% off`} tone="teal" />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Threshold: ≥ {r.thresholdDays} days · Scope: {r.category?.name || 'All Categories'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="outline" icon={<Pencil className="w-3 h-3" />} onClick={() => openRuleDrawer(r)}>
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      icon={<Power className="w-3 h-3" />}
+                      loading={toggleRuleMutation.isPending}
+                      onClick={() => toggleRuleMutation.mutate(r)}
+                    >
+                      {r.isActive === false ? 'Activate' : 'Deactivate'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'recommendations' && (
+        <DataTable
+          data={recommendations}
+          columns={recColumns}
+          getRowId={(r, i) => r.id || String(i)}
+          isLoading={recsLoading}
+          emptyIcon={<Sparkles className="w-6 h-6" />}
+          emptyTitle="No clearance recommendations computed"
+          emptyDescription="Click Compute Recommendations to evaluate current stock against active clearance rules."
+          emptyAction={
+            <Button variant="primary" onClick={() => computeMutation.mutate()}>
+              Compute Recommendations
+            </Button>
+          }
+        />
+      )}
+
+      <Drawer
+        open={Boolean(selectedRow)}
+        onClose={() => setSelectedRow(null)}
+        title={selectedRow?.articleName || 'Ageing Stock Detail'}
+        subtitle={selectedRow?.sku}
+      >
+        {selectedRow && (
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+              <div><p className="text-xs text-slate-500">Category</p><p className="font-medium">{selectedRow.categoryName}</p></div>
+              <div><p className="text-xs text-slate-500">Location</p><p className="font-medium">{selectedRow.locationName}</p></div>
+              <div><p className="text-xs text-slate-500">Age</p><AgeingBadge days={selectedRow.ageDays} /></div>
+              <div><p className="text-xs text-slate-500">Quantity</p><p className="font-semibold tabular-nums">{selectedRow.quantity} pairs</p></div>
+              <div><p className="text-xs text-slate-500">Cost Value</p><p className="font-medium tabular-nums">{formatINR(selectedRow.quantity * selectedRow.costPrice)}</p></div>
+              <div><p className="text-xs text-slate-500">MRP</p><p className="font-medium tabular-nums">{formatINR(selectedRow.mrp)}</p></div>
+            </div>
+          </div>
+        )}
+      </Drawer>
+
       <Drawer
         open={showRuleDrawer}
-        onClose={() => setShowRuleDrawer(false)}
-        title="Add Clearance Rule"
+        onClose={() => {
+          setShowRuleDrawer(false)
+          setEditingRule(null)
+        }}
+        title={editingRule ? 'Edit Clearance Rule' : 'Add Clearance Rule'}
         footer={
           <>
             <Button variant="outline" onClick={() => setShowRuleDrawer(false)}>Cancel</Button>
             <Button
               variant="primary"
-              loading={createRuleMutation.isPending}
+              loading={saveRuleMutation.isPending}
               onClick={() => {
                 if (!label.trim()) {
                   toast.error('Rule label is required')
                   return
                 }
-                createRuleMutation.mutate()
+                if (!Number.isInteger(Number(thresholdDays)) || Number(thresholdDays) < 1) {
+                  toast.error('Threshold days must be a positive integer')
+                  return
+                }
+                if (Number(discountPct) < 0 || Number(discountPct) > 90) {
+                  toast.error('Discount % must be between 0 and 90')
+                  return
+                }
+                saveRuleMutation.mutate()
               }}
             >
-              Save Rule
+              {editingRule ? 'Save Changes' : 'Save Rule'}
             </Button>
           </>
         }
       >
         <FormField label="Rule label" required>
-          <input type="text" value={label} onChange={(e) => setLabel(e.target.value)} className={inputBaseClass} />
+          <input
+            type="text"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            className={inputBaseClass}
+          />
         </FormField>
-        <FormField label="Age threshold (days)">
-          <input type="number" min={1} value={thresholdDays} onChange={(e) => setThresholdDays(Number(e.target.value) || 90)} className={inputBaseClass} />
+        <FormField label="Category scope (optional)">
+          <SearchableCombobox
+            options={[
+              { value: '', label: 'All Categories' },
+              ...categories.map((c: any) => ({ value: c.id, label: c.name })),
+            ]}
+            value={categoryId}
+            onChange={setCategoryId}
+          />
         </FormField>
-        <FormField label="Suggested markdown (%)">
-          <input type="number" min={1} max={90} value={discountPct} onChange={(e) => setDiscountPct(Number(e.target.value) || 20)} className={inputBaseClass} />
+        <FormField label="Minimum age threshold (days)" required>
+          <input
+            type="number"
+            min={1}
+            value={thresholdDays}
+            onChange={(e) => setThresholdDays(Number(e.target.value))}
+            className={inputBaseClass}
+          />
+        </FormField>
+        <FormField label="Suggested markdown (%)" required helperText="0 to 90%">
+          <input
+            type="number"
+            min={0}
+            max={90}
+            value={discountPct}
+            onChange={(e) => setDiscountPct(Number(e.target.value))}
+            className={inputBaseClass}
+          />
         </FormField>
       </Drawer>
     </div>
