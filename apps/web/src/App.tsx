@@ -1,9 +1,16 @@
 import { Routes, Route, Navigate, Link } from 'react-router-dom'
 import { Component, ErrorInfo, ReactNode, Suspense, lazy } from 'react'
 import { useAuthStore } from './store/authStore'
+import { getPortalHome } from './lib/portals'
 import { LoginPage } from './pages/LoginPage'
 import { AppShell } from './components/AppShell'
 import { Skeleton } from './components/ui'
+
+const SalesPortalHomePage = lazy(() => import('./pages/portals/SalesPortalHomePage').then((m) => ({ default: m.SalesPortalHomePage })))
+const InventoryPortalDashboardPage = lazy(() => import('./pages/portals/InventoryPortalDashboardPage').then((m) => ({ default: m.InventoryPortalDashboardPage })))
+const AccountsPortalDashboardPage = lazy(() => import('./pages/portals/AccountsPortalDashboardPage').then((m) => ({ default: m.AccountsPortalDashboardPage })))
+const ManagementPortalDashboardPage = lazy(() => import('./pages/portals/ManagementPortalDashboardPage').then((m) => ({ default: m.ManagementPortalDashboardPage })))
+const AdminPortalDashboardPage = lazy(() => import('./pages/portals/AdminPortalDashboardPage').then((m) => ({ default: m.AdminPortalDashboardPage })))
 
 // Route-level code splitting for fast initial load
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
@@ -124,6 +131,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+function RoleHomeRedirect() {
+  const user = useAuthStore((s) => s.user)
+  return <Navigate to={getPortalHome(user?.roleCode)} replace />
+}
+
 function AccessDeniedPage() {
   const user = useAuthStore((s) => s.user)
   return (
@@ -135,7 +147,7 @@ function AccessDeniedPage() {
       </p>
       <div className="pt-2">
         <Link
-          to="/dashboard"
+          to={getPortalHome(user?.roleCode)}
           className="inline-flex items-center px-4 py-2 rounded-lg bg-[#193B2D] text-white text-sm font-medium hover:bg-[#315C46]"
         >
           Return to Portal Home
@@ -158,8 +170,13 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/retail/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route index element={<RoleHomeRedirect />} />
           <Route path="dashboard" element={<Suspense fallback={<PageFallback />}><DashboardPage /></Suspense>} />
+          <Route path="sales/home" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPortalHomePage /></Suspense></RequirePermission>} />
+          <Route path="inventory/dashboard" element={<RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPortalDashboardPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/dashboard" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountsPortalDashboardPage /></Suspense></RequirePermission>} />
+          <Route path="management" element={<RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><ManagementPortalDashboardPage /></Suspense></RequirePermission>} />
+          <Route path="admin/dashboard" element={<RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><AdminPortalDashboardPage /></Suspense></RequirePermission>} />
           <Route path="users" element={<RequirePermission permission="users.view"><Suspense fallback={<PageFallback />}><UsersPage /></Suspense></RequirePermission>} />
           <Route path="roles" element={<RequirePermission permission="roles.view"><Suspense fallback={<PageFallback />}><RolesPage /></Suspense></RequirePermission>} />
           <Route path="company" element={<RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission>} />

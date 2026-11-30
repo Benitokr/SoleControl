@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from '../store/authStore'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { resolveActivePortal, PORTAL_CONFIGS } from '../lib/portals'
 import { cn } from '../lib/utils'
 import { SearchableCombobox } from './ui/SearchableCombobox'
 
@@ -220,12 +221,64 @@ export function AppShell() {
   const alertsList: any[] = Array.isArray(alertsData) ? alertsData : []
   const unreadCount = alertsList.filter((a) => !a.isRead && !a.is_read).length
 
+  const activePortal = useMemo(
+    () => resolveActivePortal(user?.roleCode, location.pathname),
+    [user?.roleCode, location.pathname]
+  )
+
+  const portalIcon = (key: string) => {
+    const map: Record<string, React.ReactNode> = {
+      dashboard: <LayoutDashboard className="w-4 h-4" strokeWidth={1.6} />,
+      pos: <ShoppingBag className="w-4 h-4" strokeWidth={1.6} />,
+      sales: <Receipt className="w-4 h-4" strokeWidth={1.6} />,
+      inventory: <Boxes className="w-4 h-4" strokeWidth={1.6} />,
+      customers: <HeartHandshake className="w-4 h-4" strokeWidth={1.6} />,
+      offers: <BadgePercent className="w-4 h-4" strokeWidth={1.6} />,
+      purchases: <ReceiptText className="w-4 h-4" strokeWidth={1.6} />,
+      masters: <Database className="w-4 h-4" strokeWidth={1.6} />,
+      locations: <Warehouse className="w-4 h-4" strokeWidth={1.6} />,
+      barcodes: <ScanBarcode className="w-4 h-4" strokeWidth={1.6} />,
+      display: <Store className="w-4 h-4" strokeWidth={1.6} />,
+      transfers: <ArrowLeftRight className="w-4 h-4" strokeWidth={1.6} />,
+      ageing: <Hourglass className="w-4 h-4" strokeWidth={1.6} />,
+      damage: <PackageX className="w-4 h-4" strokeWidth={1.6} />,
+      accounting: <BookOpen className="w-4 h-4" strokeWidth={1.6} />,
+      vendors: <Truck className="w-4 h-4" strokeWidth={1.6} />,
+      bank: <Landmark className="w-4 h-4" strokeWidth={1.6} />,
+      capital: <Wallet className="w-4 h-4" strokeWidth={1.6} />,
+      reports: <BarChart3 className="w-4 h-4" strokeWidth={1.6} />,
+      insights: <Lightbulb className="w-4 h-4" strokeWidth={1.6} />,
+      notifications: <Bell className="w-4 h-4" strokeWidth={1.6} />,
+      audit: <ScrollText className="w-4 h-4" strokeWidth={1.6} />,
+      company: <Building2 className="w-4 h-4" strokeWidth={1.6} />,
+      users: <Users className="w-4 h-4" strokeWidth={1.6} />,
+      roles: <ShieldCheck className="w-4 h-4" strokeWidth={1.6} />,
+    }
+    return map[key] || <LayoutDashboard className="w-4 h-4" strokeWidth={1.6} />
+  }
+
   const visibleGroups = useMemo(() => {
+    if (activePortal.id !== 'superadmin' && activePortal.groups.length > 0) {
+      return activePortal.groups
+        .map((g, idx) => ({
+          id: `${activePortal.id}-${idx}`,
+          title: g.label,
+          items: g.items
+            .filter((item) => !item.permission || hasPermission(item.permission))
+            .map((item) => ({
+              to: item.to,
+              label: item.label,
+              icon: portalIcon(item.iconKey),
+              permission: item.permission,
+            })),
+        }))
+        .filter((g) => g.items.length > 0)
+    }
     return NAV_GROUPS.map((g) => ({
       ...g,
       items: g.items.filter((item) => !item.permission || hasPermission(item.permission)),
     })).filter((g) => g.items.length > 0)
-  }, [hasPermission])
+  }, [activePortal, hasPermission])
 
   const allVisibleItems = useMemo(
     () => visibleGroups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title }))),
@@ -499,19 +552,28 @@ export function AppShell() {
               <span className="text-[#737A75] hidden sm:inline">{routeMeta.group}</span>
               <span className="text-[#E4E5DC] hidden sm:inline">/</span>
               <span className="font-semibold text-[#252B27] truncate">{routeMeta.title}</span>
-              <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-[#DCE8DD] text-[#193B2D]">
-                {user?.roleCode === 'SALES_EXECUTIVE'
-                  ? 'Retail Portal'
-                  : user?.roleCode === 'INVENTORY_USER'
-                  ? 'Inventory Portal'
-                  : user?.roleCode === 'ACCOUNTS_USER'
-                  ? 'Accounts Portal'
-                  : user?.roleCode === 'MANAGEMENT'
-                  ? 'Management Portal'
-                  : user?.roleCode === 'ADMINISTRATOR'
-                  ? 'Admin Portal'
-                  : 'Super Admin'}
-              </span>
+              {user?.roleCode === 'SUPER_ADMIN' ? (
+                <select
+                  aria-label="Switch Portal View"
+                  value={activePortal.id}
+                  onChange={(e) => {
+                    const target = PORTAL_CONFIGS[e.target.value as keyof typeof PORTAL_CONFIGS]
+                    if (target) navigate(target.homePath)
+                  }}
+                  className="hidden lg:inline-flex h-7 px-2.5 rounded-full text-[11px] font-semibold bg-[#DCE8DD] text-[#193B2D] border border-[#78947C]/40 focus:outline-none"
+                >
+                  <option value="superadmin">Super Admin Portal</option>
+                  <option value="admin">Administrator Portal</option>
+                  <option value="management">Management Portal</option>
+                  <option value="sales">Sales Executive Portal</option>
+                  <option value="inventory">Inventory Portal</option>
+                  <option value="accounts">Accounts Portal</option>
+                </select>
+              ) : (
+                <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-[#DCE8DD] text-[#193B2D]">
+                  {activePortal.shortLabel}
+                </span>
+              )}
             </div>
           </div>
 

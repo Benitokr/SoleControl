@@ -1,6 +1,6 @@
 # SoleControl — Footwear Retail ERP Coverage & Parity Checklist
 
-> **Important Note on Reference Verification**: Live browser inspection of `https://demo.fortyv.in/` and `https://demo.fortyv.in/retail/login` is currently **pending** because Chrome DevTools MCP (`DevToolsActivePort`) is unavailable in this environment. Exact field-level and UI-layout parity with the reference deployment should be confirmed once live browser inspection is restored.
+> **Reference Inspection Status**: Live Chrome DevTools interactive login was blocked (`DevToolsActivePort` `ENOENT`), so we inspected the public SPA entry and bundles served by `https://demo.fortyv.in/` and `https://demo.fortyv.in/retail/login` (`CDFC Footwear · Retail Portal`) to extract the exact 6-portal architecture (`/sales/home`, `/inventory/dashboard`, `/accounts/dashboard`, `/management`, `/admin/dashboard`, `/dashboard`). Deep post-login screen-by-screen visual verification remains pending live browser access.
 
 ---
 
@@ -8,13 +8,13 @@
 
 | Area | Role / Portal | Status in SoleControl | Verification |
 | :--- | :--- | :--- | :--- |
-| `/login` & `/retail/login` | Unified + Retail Login Alias | Implemented | Build verified; browser pending |
-| `SUPER_ADMIN` | Full System & Multi-Portal Access | Implemented & RBAC Enforced | Isolated PGlite E2E passed |
-| `ADMINISTRATOR` | Admin Portal (Users, Roles, Company, Config) | Role + Permissions + Portal Badge | Role seeded; E2E UI pending |
-| `MANAGEMENT` | Management Portal (Dashboards, Reports, Approvals) | Role + Permissions + Portal Badge | Role seeded; E2E UI pending |
-| `SALES_EXECUTIVE` | Retail Portal (POS, Sales, Returns, Exchanges, Customers) | Implemented & RBAC Enforced | Isolated PGlite E2E passed |
-| `ACCOUNTS_USER` | Accounts Portal (Accounting, Expenses, Capital, Bank/GST, Vendors) | Implemented & RBAC Enforced | Isolated PGlite E2E passed |
-| `INVENTORY_USER` | Inventory Portal (Stock, Purchases, Racks, Barcodes, Transfers, Damage) | Implemented & RBAC Enforced | Isolated PGlite E2E passed |
+| `/login` & `/retail/login` | Unified + Retail Login Alias + Role-Aware Redirect (`getPortalHome`) | Implemented | Build verified |
+| `SUPER_ADMIN` | **Super Admin Portal** (`/dashboard`) + Top-bar Portal Switcher | Implemented & RBAC Enforced | Isolated PGlite E2E passed |
+| `ADMINISTRATOR` | **Administrator Portal** (`/admin/dashboard`) + Dedicated Admin Nav | Implemented (`AdminPortalDashboardPage.tsx`) | Build verified |
+| `MANAGEMENT` | **Management Portal** (`/management`) + Dedicated Executive Nav | Implemented (`ManagementPortalDashboardPage.tsx`) | Build verified |
+| `SALES_EXECUTIVE` | **Sales Executive Portal** (`/sales/home`) + Dedicated Counter Nav | Implemented (`SalesPortalHomePage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
+| `ACCOUNTS_USER` | **Accounts Portal** (`/accounts/dashboard`) + Dedicated Finance Nav | Implemented (`AccountsPortalDashboardPage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
+| `INVENTORY_USER` | **Inventory Portal** (`/inventory/dashboard`) + Dedicated Warehouse Nav | Implemented (`InventoryPortalDashboardPage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
 | Route-Level Guards | `RequirePermission` + `AccessDeniedPage` + Filtered Quick Actions | Implemented | Build verified |
 
 ---

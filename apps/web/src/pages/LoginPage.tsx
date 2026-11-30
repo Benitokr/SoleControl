@@ -1,22 +1,25 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Eye, EyeOff, ShieldCheck, ArrowRight } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
+import { getPortalHome } from '../lib/portals'
 import { Button } from '../components/ui'
 
 export function LoginPage() {
-  const [email, setEmail] = useState('superadmin@fortyv.local')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const { setUser, setAccessToken } = useAuthStore()
   const navigate = useNavigate()
+  const location = useLocation()
+  const isRetailEntry = location.pathname.startsWith('/retail')
 
   useEffect(() => {
-    document.title = 'Sign In · SoleControl'
-  }, [])
+    document.title = isRetailEntry ? 'Retail Portal Sign In · SoleControl' : 'Sign In · SoleControl'
+  }, [isRetailEntry])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -28,7 +31,7 @@ export function LoginPage() {
       const { accessToken, user } = res.data.data
       setAccessToken(accessToken)
       setUser(user)
-      navigate('/dashboard')
+      navigate(getPortalHome(user?.roleCode))
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Sign in failed. Check your email and password.')
     } finally {
