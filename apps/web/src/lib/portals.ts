@@ -77,6 +77,7 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         items: [
           { to: '/inventory', label: 'Stock Lookup', iconKey: 'inventory', permission: 'inventory.view' },
           { to: '/customers', label: 'Customers & Credit', iconKey: 'customers', permission: 'customers.view' },
+          { to: '/sales/follow-ups', label: 'Follow-ups & Reminders', iconKey: 'followups', permission: 'customers.view' },
           { to: '/offers', label: 'Offers & Discounts', iconKey: 'offers', permission: 'offers.view' },
         ],
       },
@@ -108,10 +109,10 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         items: [
           { to: '/locations', label: 'Racks & Store Map', iconKey: 'locations', permission: 'locations.view' },
           { to: '/barcodes', label: 'Barcode Labels', iconKey: 'barcodes', permission: 'barcodes.view' },
-          { to: '/display', label: 'Display Stock', iconKey: 'display', permission: 'display.view' },
-          { to: '/transfers', label: 'Stock Transfers', iconKey: 'transfers', permission: 'transfers.view' },
+          { to: '/display', label: 'Display Stock', iconKey: 'display', permission: 'display_stock.view' },
+          { to: '/transfers', label: 'Stock Transfers', iconKey: 'transfers', permission: 'stock_transfers.view' },
           { to: '/ageing', label: 'Ageing & Clearance', iconKey: 'ageing', permission: 'ageing.view' },
-          { to: '/damage', label: 'Damaged Goods', iconKey: 'damage', permission: 'damage.view' },
+          { to: '/damage', label: 'Damaged Goods', iconKey: 'damage', permission: 'damaged_goods.view' },
         ],
       },
     ],
@@ -133,6 +134,7 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         label: 'Accounting Operations',
         items: [
           { to: '/accounting', label: 'Ledgers, Expenses & P&L', iconKey: 'accounting', permission: 'accounting.view' },
+          { to: '/accounts/cheques', label: 'Cheques & Clearing', iconKey: 'cheques', permission: 'accounting.view' },
           { to: '/vendors', label: 'Vendor Payables', iconKey: 'vendors', permission: 'vendors.view' },
           { to: '/bank-gst', label: 'Bank & GST', iconKey: 'bank', permission: 'bank_gst.view' },
           { to: '/capital', label: 'Capital & Withdrawals', iconKey: 'capital', permission: 'capital.view' },

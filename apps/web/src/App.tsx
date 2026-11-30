@@ -11,6 +11,8 @@ const InventoryPortalDashboardPage = lazy(() => import('./pages/portals/Inventor
 const AccountsPortalDashboardPage = lazy(() => import('./pages/portals/AccountsPortalDashboardPage').then((m) => ({ default: m.AccountsPortalDashboardPage })))
 const ManagementPortalDashboardPage = lazy(() => import('./pages/portals/ManagementPortalDashboardPage').then((m) => ({ default: m.ManagementPortalDashboardPage })))
 const AdminPortalDashboardPage = lazy(() => import('./pages/portals/AdminPortalDashboardPage').then((m) => ({ default: m.AdminPortalDashboardPage })))
+const ChequesPage = lazy(() => import('./pages/ChequesPage').then((m) => ({ default: m.ChequesPage })))
+const FollowUpsPage = lazy(() => import('./pages/FollowUpsPage').then((m) => ({ default: m.FollowUpsPage })))
 
 // Route-level code splitting for fast initial load
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
@@ -193,10 +195,27 @@ export default function App() {
           <Route path="damage" element={<RequirePermission permission="damaged_goods.view"><Suspense fallback={<PageFallback />}><DamagedGoodsPage /></Suspense></RequirePermission>} />
           <Route path="sales" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPage /></Suspense></RequirePermission>} />
           <Route path="sales/pos" element={<RequirePermission permission="sales.create"><Suspense fallback={<PageFallback />}><PosBillingPage /></Suspense></RequirePermission>} />
+          <Route path="sales/follow-ups" element={<RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><FollowUpsPage /></Suspense></RequirePermission>} />
+          <Route path="follow-ups" element={<RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><FollowUpsPage /></Suspense></RequirePermission>} />
           <Route path="customers" element={<RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><CustomersPage /></Suspense></RequirePermission>} />
           <Route path="offers" element={<RequirePermission permission="offers.view"><Suspense fallback={<PageFallback />}><OffersPage /></Suspense></RequirePermission>} />
           <Route path="barcodes" element={<RequirePermission permission="barcodes.view"><Suspense fallback={<PageFallback />}><BarcodesPage /></Suspense></RequirePermission>} />
           <Route path="accounting" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission>} />
+          <Route path="cheques" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><ChequesPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/cheques" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><ChequesPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/ledgers" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/expenses" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/bank" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/gst" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/capital" element={<RequirePermission permission="capital.view"><Suspense fallback={<PageFallback />}><CapitalPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/reports" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/stock" element={<RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/racks" element={<RequirePermission permission="locations.view"><Suspense fallback={<PageFallback />}><LocationsPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/barcodes" element={<RequirePermission permission="barcodes.view"><Suspense fallback={<PageFallback />}><BarcodesPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/display" element={<RequirePermission permission="display_stock.view"><Suspense fallback={<PageFallback />}><DisplayStockPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/transfers" element={<RequirePermission permission="stock_transfers.view"><Suspense fallback={<PageFallback />}><TransfersPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/ageing" element={<RequirePermission permission="ageing.view"><Suspense fallback={<PageFallback />}><AgeingPage /></Suspense></RequirePermission>} />
+          <Route path="inventory/damaged" element={<RequirePermission permission="damaged_goods.view"><Suspense fallback={<PageFallback />}><DamagedGoodsPage /></Suspense></RequirePermission>} />
           <Route path="capital" element={<RequirePermission permission="capital.view"><Suspense fallback={<PageFallback />}><CapitalPage /></Suspense></RequirePermission>} />
           <Route path="bank-gst" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission>} />
           <Route path="reports" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission>} />

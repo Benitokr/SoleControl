@@ -68,6 +68,19 @@ customerRoutes.post('/', requirePermission('customers.create'), async (req, res,
   } catch (err) { next(err); }
 });
 
+customerRoutes.get('/follow-ups/all', requirePermission('customers.view'), async (_req, res, next) => {
+  try {
+    const pglite = getPGlite();
+    const r = await pglite.query(
+      `SELECT cc.*, c.name as customer_name, c.phone as customer_phone, c.credit_outstanding
+       FROM "customer_communications" cc
+       JOIN "customers" c ON c.id = cc.customer_id
+       ORDER BY cc.created_at DESC LIMIT 200`
+    );
+    res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
 customerRoutes.get('/:id', requirePermission('customers.view'), async (req, res, next) => {
   try {
     const customer = await prisma.customer.findUnique({ where: { id: req.params.id } });

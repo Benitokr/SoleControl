@@ -243,6 +243,8 @@ export function AppShell() {
       ageing: <Hourglass className="w-4 h-4" strokeWidth={1.6} />,
       damage: <PackageX className="w-4 h-4" strokeWidth={1.6} />,
       accounting: <BookOpen className="w-4 h-4" strokeWidth={1.6} />,
+      cheques: <ClipboardList className="w-4 h-4" strokeWidth={1.6} />,
+      followups: <Bell className="w-4 h-4" strokeWidth={1.6} />,
       vendors: <Truck className="w-4 h-4" strokeWidth={1.6} />,
       bank: <Landmark className="w-4 h-4" strokeWidth={1.6} />,
       capital: <Wallet className="w-4 h-4" strokeWidth={1.6} />,

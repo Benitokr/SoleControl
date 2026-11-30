@@ -399,3 +399,90 @@ accountingRoutes.post('/expenses', requirePermission('accounting.create'), async
   } catch (err) { next(err); }
 });
 
+async function ensureChequesTable() {
+  const pglite = getPGlite();
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "cheques" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT NOT NULL,
+      "cheque_number" TEXT NOT NULL,
+      "cheque_date" DATE NOT NULL DEFAULT CURRENT_DATE,
+      "direction" TEXT NOT NULL DEFAULT 'RECEIVED',
+      "party_name" TEXT NOT NULL,
+      "bank_name" TEXT,
+      "amount" NUMERIC(14,2) NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'PENDING',
+      "bounce_reason" TEXT,
+      "notes" TEXT,
+      "created_by" TEXT,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+accountingRoutes.get('/cheques', requirePermission('accounting.view'), async (req, res, next) => {
+  try {
+    await ensureChequesTable();
+    const pglite = getPGlite();
+    const { status } = req.query as Record<string, string>;
+    const where = status && status !== 'ALL' ? `WHERE status = $1` : '';
+    const params = status && status !== 'ALL' ? [status.toUpperCase()] : [];
+    const r = await pglite.query(`SELECT * FROM "cheques" ${where} ORDER BY cheque_date DESC, created_at DESC LIMIT 200`, params);
+    res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
+accountingRoutes.post('/cheques', requirePermission('accounting.create'), async (req, res, next) => {
+  try {
+    await ensureChequesTable();
+    const { chequeNumber, chequeDate, direction, partyName, bankName, amount, notes, storeId } = req.body as {
+      chequeNumber: string;
+      chequeDate?: string;
+      direction?: string;
+      partyName: string;
+      bankName?: string;
+      amount: number;
+      notes?: string;
+      storeId?: string;
+    };
+    const amt = Number(amount);
+    if (!chequeNumber?.trim() || !partyName?.trim() || !Number.isFinite(amt) || amt <= 0) {
+      throw new AppError('chequeNumber, partyName, and a positive amount are required', 400, 'VALIDATION_ERROR');
+    }
+    const pglite = getPGlite();
+    let stId = storeId || req.user!.storeId;
+    if (!stId) {
+      const storeRes = await pglite.query(`SELECT id FROM "stores" LIMIT 1`);
+      stId = (storeRes.rows[0] as any)?.id || 'default';
+    }
+    const id = randomUUID();
+    const r = await pglite.query(
+      `INSERT INTO "cheques" ("id","store_id","cheque_number","cheque_date","direction","party_name","bank_name","amount","status","notes","created_by")
+       VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE),$5,$6,$7,$8,'PENDING',$9,$10) RETURNING *`,
+      [id, stId, chequeNumber.trim(), chequeDate || null, (direction || 'RECEIVED').toUpperCase(), partyName.trim(), bankName?.trim() || null, amt, notes?.trim() || null, req.user!.id]
+    );
+    res.status(201).json({ data: r.rows[0] });
+  } catch (err) { next(err); }
+});
+
+accountingRoutes.post('/cheques/:id/status', requirePermission('accounting.edit'), async (req, res, next) => {
+  try {
+    await ensureChequesTable();
+    const { status, bounceReason } = req.body as { status: string; bounceReason?: string };
+    const nextStatus = String(status || '').toUpperCase();
+    if (!['PENDING', 'DEPOSITED', 'CLEARED', 'BOUNCED'].includes(nextStatus)) {
+      throw new AppError('Invalid cheque status', 400, 'VALIDATION_ERROR');
+    }
+    if (nextStatus === 'BOUNCED' && !bounceReason?.trim()) {
+      throw new AppError('Bounce reason is required when marking a cheque BOUNCED', 400, 'VALIDATION_ERROR');
+    }
+    const pglite = getPGlite();
+    const r = await pglite.query(
+      `UPDATE "cheques" SET status = $1, bounce_reason = $2 WHERE id = $3 RETURNING *`,
+      [nextStatus, nextStatus === 'BOUNCED' ? bounceReason!.trim() : null, req.params.id]
+    );
+    if (!r.rows.length) throw new AppError('Cheque not found', 404, 'NOT_FOUND');
+    res.json({ data: r.rows[0] });
+  } catch (err) { next(err); }
+});
+
