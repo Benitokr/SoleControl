@@ -21,6 +21,19 @@ alertRoutes.get('/', requirePermission('audit.view'), async (_req, res, next) =>
   }
 });
 
+// POST /read-all - mark all notifications as read
+alertRoutes.post('/read-all', requirePermission('audit.edit'), async (_req, res, next) => {
+  try {
+    await prisma.notification.updateMany({
+      where: { isRead: false },
+      data: { isRead: true },
+    });
+    res.json({ data: { updated: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /:id/read - mark notification as read
 alertRoutes.post('/:id/read', requirePermission('audit.edit'), async (req, res, next) => {
   try {

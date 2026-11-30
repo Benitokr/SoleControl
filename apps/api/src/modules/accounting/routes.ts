@@ -100,13 +100,18 @@ accountingRoutes.post('/journals', requirePermission('accounting.create'), async
     const resolvedStore = storeId || (await pglite.query(`SELECT id FROM stores LIMIT 1`)).rows[0] as any;
     const stId = typeof resolvedStore === 'string' ? resolvedStore : resolvedStore?.id;
     await pglite.query(
-      `INSERT INTO journal_entries (id,store_id,reference,type,status,total_debit,total_credit,notes,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,'DRAFT',$5,$6,$7,$8,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
-      [entryId, stId, reference, type || 'MANUAL', totalDebit, totalCredit, notes || '', req.user!.id]
+      `INSERT INTO journal_entries (id,store_id,reference,reference_type,reference_id,type,status,description,total_debit,total_credit,notes,created_by,created_at,updated_at) VALUES ($1,$2,$3,'MANUAL',$1,$4,'DRAFT',$5,$6,$7,$5,$8,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+      [entryId, stId, reference, type || 'MANUAL', notes || reference, totalDebit, totalCredit, req.user!.id]
     );
     for (const line of lines as any[]) {
+      const accRes = await pglite.query(`SELECT id, code, name FROM accounts WHERE id=$1 LIMIT 1`, [line.accountId]);
+      const acc = (accRes.rows[0] as any) || { code: '0000', name: 'Account' };
+      const amt = Number(line.amount);
+      const dr = line.type === 'DEBIT' ? amt : 0;
+      const cr = line.type === 'CREDIT' ? amt : 0;
       await pglite.query(
-        `INSERT INTO journal_lines (id,entry_id,account_id,type,amount,description) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [randomUUID(), entryId, line.accountId, line.type, Number(line.amount), line.description || '']
+        `INSERT INTO journal_lines (id,journal_entry_id,entry_id,account_id,account_code,account_name,type,debit,credit,amount,description) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [randomUUID(), entryId, line.accountId, acc.code, acc.name, line.type, dr, cr, amt, line.description || '']
       );
     }
     res.status(201).json({ data: { id: entryId, status: 'DRAFT', reference, totalDebit, totalCredit } });

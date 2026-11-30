@@ -52,9 +52,28 @@ export function AccountingPage() {
     queryFn: () => api.get('/accounting/expenses').then((r) => r.data?.data ?? []),
   })
 
+  const { data: trialData, isLoading: loadingTrial, error: trialErr, refetch: refetchTrial } = useQuery({
+    queryKey: ['accounting-trial'],
+    queryFn: () => api.get('/accounting/trial-balance').then((r) => r.data?.data ?? []),
+    enabled: tab === 'trial',
+  })
+
+  const { data: pnlData, isLoading: loadingPnl } = useQuery({
+    queryKey: ['accounting-pnl'],
+    queryFn: () => api.get('/accounting/pl').then((r) => r.data?.data ?? {}),
+    enabled: tab === 'pnl',
+  })
+
+  const { data: bsData, isLoading: loadingBs } = useQuery({
+    queryKey: ['accounting-bs'],
+    queryFn: () => api.get('/accounting/balance-sheet').then((r) => r.data?.data ?? {}),
+    enabled: tab === 'bs',
+  })
+
   const accounts: any[] = Array.isArray(accountsData) ? accountsData : []
   const journals: any[] = Array.isArray(journalsData) ? journalsData : []
   const expenses: any[] = Array.isArray(expensesData) ? expensesData : []
+  const trialRows: any[] = Array.isArray(trialData) ? trialData : []
 
   const totalDebit = jLines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
   const totalCredit = jLines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
@@ -388,7 +407,90 @@ export function AccountingPage() {
             </Button>
           }
         />
-      ) : tab === 'ledgers' || tab === 'trial' ? (
+      ) : tab === 'trial' ? (
+        <DataTable
+          data={trialRows}
+          columns={[
+            { id: 'code', header: 'Code', cell: (r) => <span className="font-mono text-xs text-slate-600">{r.code}</span> },
+            { id: 'name', header: 'Account', cell: (r) => <span className="font-medium text-slate-900">{r.name}</span> },
+            { id: 'type', header: 'Group', cell: (r) => <StatusBadge status="ACTIVE" label={r.type} tone="teal" /> },
+            { id: 'debit', header: 'Debit', align: 'right', cell: (r) => <span className="tabular-nums">{formatINR(r.debit || 0)}</span> },
+            { id: 'credit', header: 'Credit', align: 'right', cell: (r) => <span className="tabular-nums">{formatINR(r.credit || 0)}</span> },
+          ]}
+          getRowId={(r, i) => r.code || String(i)}
+          isLoading={loadingTrial}
+          error={trialErr}
+          onRetry={refetchTrial}
+          exportFilename="solecontrol-trial-balance"
+          emptyIcon={<BookOpen className="w-6 h-6" />}
+          emptyTitle="No posted balances yet"
+          emptyDescription="Trial balance updates automatically from posted journals."
+        />
+      ) : tab === 'pnl' ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          {loadingPnl ? (
+            <p className="text-sm text-slate-500">Loading Profit & Loss statement…</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200">
+                  <p className="text-xs text-emerald-800 font-medium">Total Revenue</p>
+                  <p className="text-xl font-bold tabular-nums text-emerald-900 mt-1">{formatINR(pnlData?.totalRevenue || 0)}</p>
+                </div>
+                <div className="p-4 rounded-lg bg-amber-50 border border-amber-200">
+                  <p className="text-xs text-amber-800 font-medium">Total Expenses & COGS</p>
+                  <p className="text-xl font-bold tabular-nums text-amber-900 mt-1">{formatINR(pnlData?.totalExpenses || 0)}</p>
+                </div>
+                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-xs text-slate-600 font-medium">Net Profit</p>
+                  <p className="text-xl font-bold tabular-nums text-slate-900 mt-1">{formatINR(pnlData?.netProfit || 0)}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div className="border border-slate-200 rounded-lg p-3.5 space-y-2">
+                  <p className="font-semibold text-slate-900">Income Accounts</p>
+                  {(pnlData?.revenue || []).map((r: any) => (
+                    <div key={r.code} className="flex justify-between text-xs py-1 border-b border-slate-100 last:border-b-0">
+                      <span>{r.code} · {r.name}</span>
+                      <span className="font-medium tabular-nums">{formatINR(r.net_amount || 0)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border border-slate-200 rounded-lg p-3.5 space-y-2">
+                  <p className="font-semibold text-slate-900">Expense Accounts</p>
+                  {(pnlData?.expenses || []).map((r: any) => (
+                    <div key={r.code} className="flex justify-between text-xs py-1 border-b border-slate-100 last:border-b-0">
+                      <span>{r.code} · {r.name}</span>
+                      <span className="font-medium tabular-nums">{formatINR(Math.abs(Number(r.net_amount || 0)))}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      ) : tab === 'bs' ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          {loadingBs ? (
+            <p className="text-sm text-slate-500">Loading Balance Sheet…</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-600 font-medium">Total Assets</p>
+                <p className="text-xl font-bold tabular-nums text-slate-900 mt-1">{formatINR(bsData?.totalAssets || 0)}</p>
+              </div>
+              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-600 font-medium">Total Liabilities</p>
+                <p className="text-xl font-bold tabular-nums text-slate-900 mt-1">{formatINR(bsData?.totalLiabilities || 0)}</p>
+              </div>
+              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-600 font-medium">Total Equity</p>
+                <p className="text-xl font-bold tabular-nums text-slate-900 mt-1">{formatINR(bsData?.totalEquity || 0)}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : tab === 'ledgers' ? (
         <DataTable
           data={accounts}
           columns={accountCols}

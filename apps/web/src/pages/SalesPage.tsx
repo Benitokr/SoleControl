@@ -53,7 +53,7 @@ export function SalesPage() {
 
   const { data: variantsList = [] } = useQuery({
     queryKey: ['variants-for-exchange'],
-    queryFn: () => api.get('/products/variants?limit=300').then((r) => r.data?.data ?? []),
+    queryFn: () => api.get('/masters/variants').then((r) => r.data?.data ?? []),
     enabled: showExchangeModal,
   })
 
