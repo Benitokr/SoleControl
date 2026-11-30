@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
-import { getPGlite } from '../../lib/db.js';
+import { getPGlite, withTransaction } from '../../lib/db.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
 
@@ -198,6 +198,93 @@ accountingRoutes.get('/payment-register', requirePermission('accounting.view'), 
       `SELECT pr.*, v.name as vendor_name FROM payment_receipts pr LEFT JOIN vendors v ON pr.party_id=v.id WHERE pr.party_type='VENDOR' ORDER BY pr.created_at DESC LIMIT 200`
     );
     res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
+// POST /payments — record a vendor payment, reduce payable balance, and post balanced journal
+accountingRoutes.post('/payments', requirePermission('accounting.create'), async (req, res, next) => {
+  try {
+    const { vendorId, amount, paymentMode, reference, notes, storeId } = req.body as {
+      vendorId: string;
+      amount: number;
+      paymentMode?: string;
+      reference?: string;
+      notes?: string;
+      storeId?: string;
+    };
+    const amt = Number(amount);
+    if (!vendorId || !Number.isFinite(amt) || amt <= 0) {
+      throw new AppError('vendorId and a positive amount are required', 400, 'VALIDATION_ERROR');
+    }
+
+    const pglite = getPGlite();
+    const vRes = await pglite.query(`SELECT id, name, balance FROM "vendors" WHERE id = $1 LIMIT 1`, [vendorId]);
+    if (!vRes.rows.length) throw new AppError('Vendor not found', 404, 'NOT_FOUND');
+    const vendor = vRes.rows[0] as any;
+
+    let stId = storeId || req.user!.storeId;
+    if (!stId) {
+      const storeRes = await pglite.query(`SELECT id FROM "stores" LIMIT 1`);
+      stId = (storeRes.rows[0] as any)?.id || 'default';
+    }
+
+    const mode = (paymentMode || 'BANK_TRANSFER').toUpperCase();
+    const receiptId = randomUUID();
+    const docNumber = `PAY-${receiptId.slice(0, 8).toUpperCase()}`;
+
+    const result = await withTransaction(async (tx) => {
+      await tx.query(
+        `UPDATE "vendors" SET balance = GREATEST(0, COALESCE(balance, 0) - $1), updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [amt, vendorId]
+      );
+
+      await tx.query(
+        `INSERT INTO "payment_receipts" ("id","store_id","party_type","party_id","doc_number","amount","mode","reference","created_at")
+         VALUES ($1,$2,'VENDOR',$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)`,
+        [receiptId, stId, vendorId, docNumber, amt, mode, reference || notes || `Payment to ${vendor.name}`]
+      );
+
+      const creditCode = mode === 'CASH' ? '1000' : '1010';
+      let creditAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = $1 LIMIT 1`, [creditCode]);
+      if (!creditAccRes.rows.length) {
+        creditAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '1000' LIMIT 1`);
+      }
+      const apAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '2000' LIMIT 1`);
+      const creditAcc = creditAccRes.rows[0] as any;
+      const apAcc = apAccRes.rows[0] as any;
+
+      let journalEntryId: string | null = null;
+      if (apAcc?.id && creditAcc?.id) {
+        journalEntryId = randomUUID();
+        const desc = `Vendor payment (${docNumber}) to ${vendor.name}`;
+        await tx.query(
+          `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","description","total_debit","total_credit","notes","posted_by","posted_at","created_by","created_at","updated_at")
+           VALUES ($1,$2,$3,'VENDOR_PAYMENT',$4,'VENDOR_PAYMENT','POSTED',$5,$6,$6,$5,$7,CURRENT_TIMESTAMP,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+          [journalEntryId, stId, docNumber, receiptId, desc, amt, req.user!.id]
+        );
+        await tx.query(
+          `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,0,$6,$7)`,
+          [randomUUID(), journalEntryId, apAcc.id, apAcc.code, apAcc.name, amt, desc]
+        );
+        await tx.query(
+          `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',0,$6,$6,$7)`,
+          [randomUUID(), journalEntryId, creditAcc.id, creditAcc.code, creditAcc.name, amt, `Paid via ${mode}`]
+        );
+      }
+
+      const updV = await tx.query(`SELECT balance FROM "vendors" WHERE id = $1`, [vendorId]);
+      return {
+        id: receiptId,
+        docNumber,
+        vendorId,
+        amount: amt,
+        mode,
+        newBalance: Number((updV.rows[0] as any)?.balance || 0),
+        journalEntryId,
+      };
+    });
+
+    res.status(201).json({ data: result });
   } catch (err) { next(err); }
 });
 

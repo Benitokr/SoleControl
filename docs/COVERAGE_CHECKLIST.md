@@ -24,13 +24,13 @@
 | Module | Core Capabilities in SoleControl | Backend + DB | Frontend UI | Status / Pending Confirmation |
 | :--- | :--- | :--- | :--- | :--- |
 | **Dashboard** | Period KPIs, sales trend, category mix, rule-based insights, role-adaptive portal header | Real SQL/Prisma | `DashboardPage.tsx` | Confirm reference KPI cards vs `demo.fortyv.in` |
-| **POS Billing** | Barcode/SKU scan, size picker, cart, offers, hold bills, split payment, EOD cash close, print | `sales/routes.ts` | `PosBillingPage.tsx` | Confirm receipt template & thermal printer flow |
+| **POS Billing** | Barcode/SKU scan, size picker, cart, offers, **DB-persisted hold bills** (`/sales/holds`), split payment, **DB-persisted EOD cash close** (`/sales/eod-close`), print | `sales/routes.ts` | `PosBillingPage.tsx` | Isolated PGlite E2E passed |
 | **Sales, Returns & Exchanges** | Invoice list, enriched `GET /sales/:id`, partial/full returns with qty validation, **Size/Colour Exchange** with stock lock & price-diff journal, void invoice | `sales/routes.ts` | `SalesPage.tsx` | Isolated PGlite E2E passed |
 | **Customers & CRM** | CRUD, strict phone/email/duplicate validation, purchase history (`GET /:id/history`), **Credit Collection** (`POST /:id/collect-payment`) | `customers/routes.ts` | `CustomersPage.tsx` | Isolated PGlite E2E passed |
-| **Offers & Discounts** | Promo rules, scopes, campaigns, active toggles | `offers/routes.ts` | `OffersPage.tsx` | Confirm exact promo types in reference |
+| **Offers & Discounts** | Promo rules (`scopeId`, `validUntil`), active toggles, **Bill Offer Simulator** (`POST /offers/simulate`) | `offers/routes.ts` | `OffersPage.tsx` | Isolated PGlite E2E passed |
 | **Master Data** | Brands, Categories, Articles, Sizes, Colours, Variants (SKU/barcode/MRP/cost) | `masters/routes.ts` | `MastersPage.tsx`, `ArticleNewPage.tsx` | Phase 5.7 verified |
 | **Purchases** | Drafts, split bill view, Size × Colour matrix, landed cost allocation, finalize, inward, returns | `purchases/routes.ts` | `PurchasesPage.tsx`, `PurchaseNewPage.tsx` | Phase 5.3 / 5.7 verified |
-| **Vendors** | CRUD, strict phone/email validation, payables balance, vendor payments | `vendors/routes.ts` | `VendorsPage.tsx` | Phone/email validation E2E passed |
+| **Vendors** | CRUD, strict phone/email validation, payables balance, **Vendor Payment Posting** (`POST /accounting/payments` + balanced journal) | `vendors/routes.ts`, `accounting/routes.ts` | `VendorsPage.tsx` | Isolated PGlite E2E passed |
 | **Inventory & Adjustments** | Stock balances, movement ledger, adjustments, stock audits | `inventory/routes.ts` | `InventoryPage.tsx` | Phase 5.2 / 5.7 verified |
 | **Locations & Store Map** | Floor → Department → Rack → Shelf → Position tree, bulk generate, activation | `locations/routes.ts` | `LocationsPage.tsx` | Phase 5.2 / 5.7 verified |
 | **Barcodes & Labels** | Queue, lookup, label designer WYSIWYG, print jobs | `barcodes/routes.ts` | `BarcodesPage.tsx` | Phase 5.2 / 5.7 verified |

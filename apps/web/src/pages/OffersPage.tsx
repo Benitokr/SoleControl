@@ -1,19 +1,23 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { BadgePercent, Plus } from 'lucide-react'
+import { BadgePercent, Plus, Calculator } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, formatDateIN, toISODate, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, StatCard, FilterBar, DataTable, StatusBadge, Button,
   FullPageForm, FormField, SearchableCombobox, DatePicker, MoneyInput,
-  ColumnDef, inputBaseClass,
+  Drawer, ColumnDef, inputBaseClass,
 } from '../components/ui'
 
 export function OffersPage() {
   const qc = useQueryClient()
   const [mode, setMode] = useState<'list' | 'new'>('list')
   const [search, setSearch] = useState('')
+  const [showSim, setShowSim] = useState(false)
+  const [simQty, setSimQty] = useState(2)
+  const [simPrice, setSimPrice] = useState(1999)
+  const [simResult, setSimResult] = useState<any | null>(null)
 
   // Rule builder state
   const [name, setName] = useState('')
@@ -48,11 +52,11 @@ export function OffersPage() {
       api.post('/offers', {
         name: name.trim(),
         scopeType,
-        targetSku: scopeType === 'FOOTWEAR_SKU' ? targetSku : undefined,
+        scopeId: scopeType === 'FOOTWEAR_SKU' ? targetSku : undefined,
         discountType,
         discountValue: Number(discountValue),
         validFrom,
-        validTo: validTo || undefined,
+        validUntil: validTo || undefined,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['offers'] })
@@ -252,6 +256,11 @@ export function OffersPage() {
         title="Offers & Discounts"
         description="Build promotional campaigns, age-based clearance offers, and brand discounts."
         breadcrumbs={[{ label: 'Sales' }, { label: 'Offers & Discounts' }]}
+        secondaryActions={
+          <Button variant="outline" icon={<Calculator className="w-4 h-4" />} onClick={() => setShowSim(true)}>
+            Simulate Bill
+          </Button>
+        }
         primaryAction={
           <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setMode('new')}>
             New Offer
@@ -279,6 +288,72 @@ export function OffersPage() {
         emptyTitle="No promotional offers configured"
         emptyDescription="Create an offer to apply automatic discounts at POS billing."
       />
+
+      <Drawer
+        open={showSim}
+        onClose={() => setShowSim(false)}
+        title="Offer Simulator"
+        subtitle="Test active promotional rules against a sample bill."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowSim(false)}>Close</Button>
+            <Button
+              variant="primary"
+              onClick={async () => {
+                try {
+                  const res = await api.post('/offers/simulate', {
+                    items: [{ variantId: 'sample', quantity: simQty, mrp: simPrice, sellingPrice: simPrice }],
+                  })
+                  setSimResult(res.data?.data ?? null)
+                } catch (err) {
+                  toast.error(getApiErrorMessage(err, 'Simulation failed'))
+                }
+              }}
+            >
+              Run Simulation
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-sm">
+          <FormField label="Sample pair quantity">
+            <input
+              type="number"
+              min={1}
+              value={simQty}
+              onChange={(e) => setSimQty(Math.max(1, parseInt(e.target.value || '1', 10) || 1))}
+              className={inputBaseClass}
+            />
+          </FormField>
+          <FormField label="Unit selling price">
+            <MoneyInput value={simPrice} onChange={setSimPrice} />
+          </FormField>
+          {simResult && (
+            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex justify-between">
+                <span className="text-slate-600">Subtotal</span>
+                <span className="font-medium tabular-nums">{formatINR(simResult.subtotal || 0)}</span>
+              </div>
+              <div className="flex justify-between text-emerald-700">
+                <span>Total Offer Discount</span>
+                <span className="font-semibold tabular-nums">-{formatINR(simResult.totalDiscount || 0)}</span>
+              </div>
+              <div className="flex justify-between font-bold border-t border-slate-200 pt-2">
+                <span>Net Payable</span>
+                <span className="tabular-nums">{formatINR(simResult.finalTotal || 0)}</span>
+              </div>
+              {Array.isArray(simResult.appliedOffers) && simResult.appliedOffers.length > 0 && (
+                <div className="pt-2 text-xs text-slate-600 space-y-1">
+                  <p className="font-semibold text-slate-700">Matched offers:</p>
+                  {simResult.appliedOffers.map((ao: any, i: number) => (
+                    <p key={i}>• {ao.name}: -{formatINR(ao.discount)}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Drawer>
     </div>
   )
 }

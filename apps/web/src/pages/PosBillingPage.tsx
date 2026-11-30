@@ -46,7 +46,7 @@ export function PosBillingPage() {
   const [cart, setCart] = useState<CartItem[]>([])
   const [customerId, setCustomerId] = useState('')
   const [selectedOfferId, setSelectedOfferId] = useState('')
-  const [holdBills, setHoldBills] = useState<HoldBill[]>([])
+  const [eodClosing, setEodClosing] = useState(false)
 
   // Article size picker modal
   const [pickingArticle, setPickingArticle] = useState<any | null>(null)
@@ -89,6 +89,19 @@ export function PosBillingPage() {
     queryKey: ['sales'],
     queryFn: () => api.get('/sales').then((r) => r.data?.data ?? []),
   })
+
+  const { data: holdsData } = useQuery({
+    queryKey: ['pos-holds'],
+    queryFn: () => api.get('/sales/holds').then((r) => r.data?.data ?? []),
+  })
+
+  const holdBills: HoldBill[] = (Array.isArray(holdsData) ? holdsData : []).map((h: any) => ({
+    id: h.id,
+    label: h.label || 'Held Bill',
+    customerId: h.customer_id || h.customerId || '',
+    items: Array.isArray(h.items) ? h.items : typeof h.items === 'string' ? JSON.parse(h.items) : [],
+    createdAt: h.created_at || h.createdAt || '',
+  }))
 
   const variants: any[] = Array.isArray(stockData) ? stockData : []
   const customers: any[] = Array.isArray(customersData) ? customersData : []
@@ -285,28 +298,34 @@ export function PosBillingPage() {
     })
   }
 
-  const handleHoldBill = () => {
+  const handleHoldBill = async () => {
     if (cart.length === 0) return
-    const held: HoldBill = {
-      id: `hold-${Date.now()}`,
-      label: `Hold #${holdBills.length + 1} (${cart.reduce((s, i) => s + i.quantity, 0)} pairs)`,
-      customerId,
-      items: cart,
-      createdAt: new Date().toISOString(),
+    const label = `Hold #${holdBills.length + 1} (${cart.reduce((s, i) => s + i.quantity, 0)} pairs)`
+    try {
+      await api.post('/sales/holds', {
+        label,
+        customerId: customerId || undefined,
+        items: cart,
+      })
+      qc.invalidateQueries({ queryKey: ['pos-holds'] })
+      setCart([])
+      setCustomerId('')
+      toast.info('Bill placed on hold')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to hold bill'))
     }
-    setHoldBills((prev) => [...prev, held])
-    setCart([])
-    setCustomerId('')
-    toast.info('Bill placed on hold')
   }
 
-  const handleResumeHold = (hold: HoldBill) => {
+  const handleResumeHold = async (hold: HoldBill) => {
     if (cart.length > 0) {
-      handleHoldBill()
+      await handleHoldBill()
     }
     setCart(hold.items)
     setCustomerId(hold.customerId)
-    setHoldBills((prev) => prev.filter((h) => h.id !== hold.id))
+    try {
+      await api.delete(`/sales/holds/${hold.id}`)
+      qc.invalidateQueries({ queryKey: ['pos-holds'] })
+    } catch {}
     toast.info(`Resumed ${hold.label}`)
   }
 
@@ -1019,7 +1038,28 @@ export function PosBillingPage() {
             </div>
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setShowEodModal(false)}>
-                Close
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                loading={eodClosing}
+                onClick={async () => {
+                  setEodClosing(true)
+                  try {
+                    await api.post('/sales/eod-close', {
+                      actualCash: eodActualCash,
+                      notes: `POS drawer close (expected ${expectedCash})`,
+                    })
+                    toast.success('End-of-day cash close recorded')
+                    setShowEodModal(false)
+                  } catch (err) {
+                    toast.error(getApiErrorMessage(err, 'Failed to record EOD cash close'))
+                  } finally {
+                    setEodClosing(false)
+                  }
+                }}
+              >
+                Confirm EOD Close
               </Button>
             </div>
           </div>
