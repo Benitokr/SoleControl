@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
+import { getPGlite, withTransaction } from '../../lib/db.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
 
@@ -110,6 +111,50 @@ customerRoutes.get('/:id/history', requirePermission('customers.view'), async (r
   try {
     const sales = await prisma.sale.findMany({ where: { customerId: req.params.id }, orderBy: { createdAt: 'desc' } });
     res.json({ data: sales });
+  } catch (err) { next(err); }
+});
+
+customerRoutes.post('/:id/collect-payment', requirePermission('customers.edit'), async (req, res, next) => {
+  try {
+    const { amount, paymentMode, reference, notes } = req.body as {
+      amount: number;
+      paymentMode?: string;
+      reference?: string;
+      notes?: string;
+    };
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      throw new AppError('Payment amount must be greater than zero', 400, 'VALIDATION_ERROR');
+    }
+
+    const customer = await prisma.customer.findUnique({ where: { id: req.params.id } }) as any;
+    if (!customer) throw new AppError('Customer not found', 404, 'NOT_FOUND');
+
+    const currentDue = Number(customer.creditOutstanding || 0);
+    if (amt > currentDue + 0.01) {
+      throw new AppError(`Payment (${amt}) exceeds outstanding credit (${currentDue})`, 400, 'VALIDATION_ERROR');
+    }
+
+    const receipt = await withTransaction(async (tx) => {
+      const storeRes = await tx.query(`SELECT id FROM "stores" LIMIT 1`);
+      const storeId = (storeRes.rows[0] as any)?.id || 'default';
+      const receiptId = randomUUID();
+
+      await tx.query(
+        `UPDATE "customers" SET credit_outstanding = GREATEST(0, credit_outstanding - $1), updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [amt, req.params.id]
+      );
+
+      await tx.query(
+        `INSERT INTO "payment_receipts" ("id","store_id","party_type","party_id","doc_number","amount","mode","reference","created_at")
+         VALUES ($1,$2,'CUSTOMER',$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)`,
+        [receiptId, storeId, req.params.id, `RCPT-${receiptId.slice(0, 8).toUpperCase()}`, amt, (paymentMode || 'CASH').toUpperCase(), reference || notes || 'Customer credit collection']
+      );
+
+      return { id: receiptId, amount: amt, newCreditOutstanding: Math.max(0, currentDue - amt) };
+    });
+
+    res.status(201).json({ data: receipt });
   } catch (err) { next(err); }
 });
 

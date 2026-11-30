@@ -84,3 +84,46 @@ reportsRoutes.get('/trial-balance', requirePermission('reports.view'), async (_r
     res.json({ data: rows, meta: { totalDebit, totalCredit, balanced: Math.abs(totalDebit - totalCredit) < 0.01 } });
   } catch (err) { next(err); }
 });
+
+reportsRoutes.get('/expenses', requirePermission('reports.view'), async (req, res, next) => {
+  try {
+    const pglite = getPGlite();
+    await pglite.query(`
+      CREATE TABLE IF NOT EXISTS "expenses" (
+        "id" TEXT PRIMARY KEY,
+        "store_id" TEXT NOT NULL,
+        "expense_date" DATE NOT NULL DEFAULT CURRENT_DATE,
+        "category" TEXT NOT NULL,
+        "description" TEXT NOT NULL,
+        "amount" NUMERIC(14,2) NOT NULL,
+        "payment_mode" TEXT NOT NULL DEFAULT 'CASH',
+        "reference" TEXT,
+        "account_id" TEXT,
+        "journal_entry_id" TEXT,
+        "actor_id" TEXT,
+        "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    const { startDate, endDate } = req.query as Record<string, string>;
+    let where = 'WHERE 1=1';
+    const params: unknown[] = [];
+    let idx = 1;
+    if (startDate) { where += ` AND expense_date >= $${idx++}::date`; params.push(startDate); }
+    if (endDate) { where += ` AND expense_date <= $${idx++}::date`; params.push(endDate); }
+    const r = await pglite.query(
+      `SELECT expense_date, category, description, payment_mode, amount, reference FROM "expenses" ${where} ORDER BY expense_date DESC LIMIT 500`,
+      params
+    );
+    res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
+reportsRoutes.get('/customer-dues', requirePermission('reports.view'), async (_req, res, next) => {
+  try {
+    const pglite = getPGlite();
+    const r = await pglite.query(
+      `SELECT name, phone, email, lifetime_value, credit_limit, credit_outstanding, is_active FROM "customers" ORDER BY credit_outstanding DESC, lifetime_value DESC LIMIT 500`
+    );
+    res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});

@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { HeartHandshake, Plus, Pencil, Power } from 'lucide-react'
+import { HeartHandshake, Plus, Pencil, Power, IndianRupee } from 'lucide-react'
 import { api } from '../lib/api'
-import { formatINR, getApiErrorMessage } from '../lib/format'
+import { formatINR, formatDateIN, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, StatCard, FilterBar, DataTable, StatusBadge, Button,
   Drawer, FormField, MoneyInput, ColumnDef, inputBaseClass,
@@ -32,10 +32,18 @@ export function CustomersPage() {
   const [editAddress, setEditAddress] = useState('')
   const [editGstin, setEditGstin] = useState('')
   const [editCreditLimit, setEditCreditLimit] = useState(0)
+  const [collectAmount, setCollectAmount] = useState(0)
+  const [collectMode, setCollectMode] = useState('CASH')
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['customers'],
     queryFn: () => api.get('/customers').then((r) => r.data?.data ?? []),
+  })
+
+  const { data: historyData = [] } = useQuery({
+    queryKey: ['customer-history', selectedCustomer?.id],
+    queryFn: () => api.get(`/customers/${selectedCustomer.id}/history`).then((r) => r.data?.data ?? []),
+    enabled: !!selectedCustomer?.id,
   })
 
   const customers: any[] = Array.isArray(data) ? data : []
@@ -358,6 +366,73 @@ export function CustomersPage() {
                   >
                     {selectedCustomer.isActive === false ? 'Activate' : 'Deactivate'}
                   </Button>
+                </div>
+
+                {Number(selectedCustomer.creditOutstanding ?? selectedCustomer.credit_outstanding ?? 0) > 0 && (
+                  <div className="p-3.5 rounded-lg border border-amber-200 bg-amber-50/60 space-y-2.5">
+                    <p className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                      <IndianRupee className="w-3.5 h-3.5" />
+                      Collect Credit Payment
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <MoneyInput value={collectAmount} onChange={setCollectAmount} />
+                      <select value={collectMode} onChange={(e) => setCollectMode(e.target.value)} className={inputBaseClass}>
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="CARD">Card</option>
+                      </select>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={async () => {
+                        if (collectAmount <= 0) {
+                          toast.error('Enter a positive payment amount')
+                          return
+                        }
+                        try {
+                          const res = await api.post(`/customers/${selectedCustomer.id}/collect-payment`, {
+                            amount: collectAmount,
+                            paymentMode: collectMode,
+                          })
+                          toast.success('Credit payment recorded')
+                          setCollectAmount(0)
+                          setSelectedCustomer((prev: any) =>
+                            prev ? { ...prev, creditOutstanding: res.data?.data?.newCreditOutstanding ?? 0 } : prev
+                          )
+                          qc.invalidateQueries({ queryKey: ['customers'] })
+                        } catch (err) {
+                          toast.error(getApiErrorMessage(err, 'Failed to collect payment'))
+                        }
+                      }}
+                    >
+                      Record Collection
+                    </Button>
+                  </div>
+                )}
+
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+                    Purchase History ({Array.isArray(historyData) ? historyData.length : 0})
+                  </div>
+                  {Array.isArray(historyData) && historyData.length > 0 ? (
+                    <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                      {historyData.slice(0, 15).map((sale: any) => (
+                        <div key={sale.id} className="px-3.5 py-2 flex items-center justify-between text-xs">
+                          <div>
+                            <p className="font-mono text-teal-700 font-medium">{sale.documentNumber || sale.document_number || String(sale.id).slice(0, 10)}</p>
+                            <p className="text-slate-500">{formatDateIN(sale.createdAt || sale.created_at)}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-semibold tabular-nums">{formatINR(sale.totalAmount ?? sale.total_amount ?? 0)}</p>
+                            <StatusBadge status={sale.status || 'COMPLETED'} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="px-3.5 py-3 text-xs text-slate-500">No invoices recorded for this customer yet.</p>
+                  )}
                 </div>
               </>
             )}

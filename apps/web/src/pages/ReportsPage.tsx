@@ -6,12 +6,14 @@ import { formatINR, toISODate } from '../lib/format'
 import { PageHeader, DataTable, DatePicker, FormField, Button, ColumnDef } from '../components/ui'
 
 const REPORT_CATALOG = [
-  { id: 'sales-summary', category: 'Sales', title: 'Daily Sales & Margin Report', desc: 'Invoice totals, payment split, and gross margin by day.', endpoint: '/sales' },
-  { id: 'stock-valuation', category: 'Inventory', title: 'Stock Valuation Report', desc: 'On-hand pairs, weighted cost value, and retail MRP value.', endpoint: '/inventory/stock' },
-  { id: 'purchase-register', category: 'Purchase', title: 'Purchase Bill Register', desc: 'Supplier bills with Class A GST vs Class B breakdown.', endpoint: '/purchases' },
-  { id: 'vendor-payables', category: 'Finance', title: 'Vendor Payables Ageing', desc: 'Outstanding balances owed to footwear suppliers.', endpoint: '/vendors' },
-  { id: 'gst-summary', category: 'GST', title: 'HSN & GST Summary', desc: 'Taxable turnover and CGST/SGST liability.', endpoint: '/bank-gst/gst' },
-  { id: 'customer-spend', category: 'Customer', title: 'Customer Spend & Credit', desc: 'Top repeat customers and credit balances.', endpoint: '/customers' },
+  { id: 'sales-summary', category: 'Sales', title: 'Daily Sales & Margin Report', desc: 'Invoice totals, payment split, and collection status by date.', endpoint: '/reports/sales', dateFiltered: true },
+  { id: 'stock-valuation', category: 'Inventory', title: 'Stock Valuation Report', desc: 'On-hand pairs, cost price, and retail MRP by SKU/size/colour.', endpoint: '/reports/inventory', dateFiltered: false },
+  { id: 'ageing-report', category: 'Inventory', title: 'Stock Ageing Report', desc: 'Slow-moving footwear variants ordered by earliest inward date.', endpoint: '/reports/ageing', dateFiltered: false },
+  { id: 'purchase-register', category: 'Purchase', title: 'Purchase Bill Register', desc: 'Supplier bills with Class A GST vs Class B breakdown.', endpoint: '/reports/purchases', dateFiltered: true },
+  { id: 'expenses-report', category: 'Finance', title: 'Operating Expenses Report', desc: 'Showroom rent, utilities, salaries, freight, and miscellaneous expenses.', endpoint: '/reports/expenses', dateFiltered: true },
+  { id: 'trial-balance', category: 'Finance', title: 'Trial Balance', desc: 'Posted debit and credit totals across the Chart of Accounts.', endpoint: '/reports/trial-balance', dateFiltered: false },
+  { id: 'gst-summary', category: 'GST', title: 'HSN & GST Summary', desc: 'Taxable turnover and CGST/SGST liability (Class A only).', endpoint: '/reports/gst', dateFiltered: false },
+  { id: 'customer-spend', category: 'Customer', title: 'Customer Spend & Credit', desc: 'Top repeat customers, credit limits, and outstanding dues.', endpoint: '/reports/customer-dues', dateFiltered: false },
 ]
 
 export function ReportsPage() {
@@ -20,9 +22,14 @@ export function ReportsPage() {
   const [toDate, setToDate] = useState(toISODate(new Date()))
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['report-data', activeReport?.id],
+    queryKey: ['report-data', activeReport?.id, activeReport?.dateFiltered ? fromDate : 'all', activeReport?.dateFiltered ? toDate : 'all'],
     enabled: !!activeReport,
-    queryFn: () => api.get(activeReport!.endpoint).then((r) => r.data?.data ?? []),
+    queryFn: () => {
+      const qs = activeReport?.dateFiltered
+        ? `?startDate=${encodeURIComponent(fromDate)}&endDate=${encodeURIComponent(toDate)}`
+        : ''
+      return api.get(`${activeReport!.endpoint}${qs}`).then((r) => r.data?.data ?? [])
+    },
   })
 
   if (activeReport) {

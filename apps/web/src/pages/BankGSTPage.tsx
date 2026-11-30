@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Landmark, CheckCircle2 } from 'lucide-react'
+import { Landmark, CheckCircle2, Plus } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, formatDateIN, getApiErrorMessage } from '../lib/format'
-import { PageHeader, StatCard, DataTable, StatusBadge, Button, ColumnDef } from '../components/ui'
+import { PageHeader, StatCard, DataTable, StatusBadge, Button, Drawer, FormField, ColumnDef, inputBaseClass } from '../components/ui'
 
 export function BankGSTPage() {
   const qc = useQueryClient()
   const [tab, setTab] = useState<'bank' | 'gst'>('bank')
+  const [showAddBank, setShowAddBank] = useState(false)
+  const [bankName, setBankName] = useState('')
+  const [accName, setAccName] = useState('')
+  const [accNumber, setAccNumber] = useState('')
+  const [ifsc, setIfsc] = useState('')
+  const [selectedBank, setSelectedBank] = useState<any | null>(null)
 
   const { data: bankData, isLoading: loadingBank, error: bankErr, refetch: refetchBank } = useQuery({
     queryKey: ['bank-accounts'],
@@ -25,11 +31,38 @@ export function BankGSTPage() {
 
   const totalBankBalance = accounts.reduce((s, a) => s + Number(a.balance ?? a.current_balance ?? 0), 0)
 
-  const reconcileMutation = useMutation({
-    mutationFn: (id: string) => api.post(`/bank-gst/reconcile/${id}`, {}),
+  const { data: statementLines = [] } = useQuery({
+    queryKey: ['bank-statement', selectedBank?.id],
+    queryFn: () => api.get(`/bank-gst/accounts/${selectedBank.id}/statement`).then((r) => r.data?.data ?? []),
+    enabled: !!selectedBank?.id,
+  })
+
+  const createBankMutation = useMutation({
+    mutationFn: () =>
+      api.post('/bank-gst/accounts', {
+        name: accName.trim(),
+        bankName: bankName.trim() || accName.trim(),
+        accountNumber: accNumber.trim(),
+        ifsc: ifsc.trim().toUpperCase() || undefined,
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['bank-accounts'] })
-      toast.success('Bank account marked reconciled')
+      toast.success('Bank account added')
+      setShowAddBank(false)
+      setBankName('')
+      setAccName('')
+      setAccNumber('')
+      setIfsc('')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to add bank account')),
+  })
+
+  const reconcileMutation = useMutation({
+    mutationFn: (statementLineId: string) => api.post('/bank-gst/reconcile', { statementLineId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['bank-statement', selectedBank?.id] })
+      qc.invalidateQueries({ queryKey: ['bank-accounts'] })
+      toast.success('Statement line marked reconciled')
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to reconcile')),
   })
@@ -65,10 +98,9 @@ export function BankGSTPage() {
           size="sm"
           variant="outline"
           icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-          loading={reconcileMutation.isPending}
-          onClick={() => reconcileMutation.mutate(r.id)}
+          onClick={() => setSelectedBank(r)}
         >
-          Reconcile
+          Statements
         </Button>
       ),
     },
@@ -89,6 +121,11 @@ export function BankGSTPage() {
         title="Bank & GST"
         description="Reconcile bank accounts and review GSTR-1 / GSTR-3B output vs input tax registers."
         breadcrumbs={[{ label: 'Finance' }, { label: 'Bank & GST' }]}
+        primaryAction={
+          <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setShowAddBank(true)}>
+            Add Bank Account
+          </Button>
+        }
       />
 
       <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1 w-fit">
@@ -144,6 +181,78 @@ export function BankGSTPage() {
           />
         </>
       )}
+
+      <Drawer
+        open={showAddBank}
+        onClose={() => setShowAddBank(false)}
+        title="Add Bank Account"
+        subtitle="Link a store current or OD account for reconciliation."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowAddBank(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={createBankMutation.isPending}
+              onClick={() => {
+                if (!accName.trim() || !accNumber.trim()) {
+                  toast.error('Account name and account number are required')
+                  return
+                }
+                createBankMutation.mutate()
+              }}
+            >
+              Save Bank Account
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-sm">
+          <FormField label="Account label" required>
+            <input type="text" value={accName} onChange={(e) => setAccName(e.target.value)} placeholder="e.g. Forty V Main Current" className={inputBaseClass} />
+          </FormField>
+          <FormField label="Bank name">
+            <input type="text" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="e.g. HDFC Bank" className={inputBaseClass} />
+          </FormField>
+          <FormField label="Account number" required>
+            <input type="text" value={accNumber} onChange={(e) => setAccNumber(e.target.value)} placeholder="e.g. 50200012345678" className={`${inputBaseClass} font-mono`} />
+          </FormField>
+          <FormField label="IFSC code">
+            <input type="text" value={ifsc} onChange={(e) => setIfsc(e.target.value.toUpperCase())} placeholder="e.g. HDFC0001234" className={`${inputBaseClass} font-mono`} />
+          </FormField>
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={!!selectedBank}
+        onClose={() => setSelectedBank(null)}
+        title={selectedBank?.bank_name || selectedBank?.bankName || selectedBank?.name || 'Bank Statements'}
+        subtitle={selectedBank?.account_number || selectedBank?.accountNumber}
+      >
+        <div className="space-y-2 text-sm">
+          {Array.isArray(statementLines) && statementLines.length > 0 ? (
+            statementLines.map((line: any) => (
+              <div key={line.id} className="p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium text-slate-900">{line.description || 'Bank entry'}</p>
+                  <p className="text-xs text-slate-500">{formatDateIN(line.transaction_date)}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold tabular-nums">{formatINR(line.amount || 0)}</span>
+                  {line.is_reconciled ? (
+                    <StatusBadge status="ACTIVE" label="Reconciled" />
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => reconcileMutation.mutate(line.id)}>
+                      Reconcile
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="text-xs text-slate-500 py-4 text-center">No statement lines imported for this account yet.</p>
+          )}
+        </div>
+      </Drawer>
     </div>
   )
 }
