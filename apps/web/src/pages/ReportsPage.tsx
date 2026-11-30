@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, ArrowLeft } from 'lucide-react'
+import { BarChart3, ArrowLeft, FileSpreadsheet, FileText } from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '../lib/api'
-import { formatINR, toISODate } from '../lib/format'
+import { formatINR, toISODate, getApiErrorMessage } from '../lib/format'
 import { PageHeader, DataTable, DatePicker, FormField, Button, ColumnDef } from '../components/ui'
 
 const REPORT_CATALOG = [
@@ -20,6 +21,39 @@ export function ReportsPage() {
   const [activeReport, setActiveReport] = useState<typeof REPORT_CATALOG[0] | null>(null)
   const [fromDate, setFromDate] = useState(toISODate(new Date(Date.now() - 30 * 86400000)))
   const [toDate, setToDate] = useState(toISODate(new Date()))
+  const [exportingFormat, setExportingFormat] = useState<'xlsx' | 'pdf' | null>(null)
+
+  const handleExport = async (format: 'xlsx' | 'pdf') => {
+    if (!activeReport) return
+    setExportingFormat(format)
+    try {
+      const qs = activeReport.dateFiltered
+        ? `&startDate=${encodeURIComponent(fromDate)}&endDate=${encodeURIComponent(toDate)}`
+        : ''
+      const res = await api.get(`/reports/${activeReport.id}/export?format=${format}${qs}`, {
+        responseType: 'blob',
+      })
+      const blob = new Blob([res.data], {
+        type:
+          format === 'xlsx'
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            : 'application/pdf',
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `solecontrol-${activeReport.id}.${format}`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      toast.success(`Exported ${format.toUpperCase()} report`)
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, `Failed to export ${format.toUpperCase()}`))
+    } finally {
+      setExportingFormat(null)
+    }
+  }
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['report-data', activeReport?.id, activeReport?.dateFiltered ? fromDate : 'all', activeReport?.dateFiltered ? toDate : 'all'],
@@ -56,9 +90,27 @@ export function ReportsPage() {
           title={activeReport.title}
           description={activeReport.desc}
           secondaryActions={
-            <Button variant="outline" icon={<ArrowLeft className="w-4 h-4" />} onClick={() => setActiveReport(null)}>
-              All Reports
-            </Button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                icon={<FileSpreadsheet className="w-4 h-4" />}
+                loading={exportingFormat === 'xlsx'}
+                onClick={() => handleExport('xlsx')}
+              >
+                Export XLSX
+              </Button>
+              <Button
+                variant="outline"
+                icon={<FileText className="w-4 h-4" />}
+                loading={exportingFormat === 'pdf'}
+                onClick={() => handleExport('pdf')}
+              >
+                Export PDF
+              </Button>
+              <Button variant="outline" icon={<ArrowLeft className="w-4 h-4" />} onClick={() => setActiveReport(null)}>
+                All Reports
+              </Button>
+            </div>
           }
         />
 

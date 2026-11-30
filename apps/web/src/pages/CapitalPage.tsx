@@ -51,6 +51,16 @@ export function CapitalPage() {
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to record capital entry')),
   })
 
+  const approveMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/capital/${id}/approve`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['capital-entries'] })
+      qc.invalidateQueries({ queryKey: ['accounting-journals'] })
+      toast.success('Capital entry approved and posted to ledger')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to approve entry')),
+  })
+
   const columns: ColumnDef<any>[] = [
     {
       id: 'date',
@@ -69,20 +79,38 @@ export function CapitalPage() {
       ),
     },
     {
-      id: 'mode',
-      header: 'Mode',
-      cell: (r) => r.payment_mode || r.paymentMode || 'Bank',
-    },
-    {
       id: 'narration',
-      header: 'Narration',
-      cell: (r) => r.narration || r.notes || '—',
+      header: 'Description / Narration',
+      cell: (r) => r.description || r.narration || r.notes || '—',
     },
     {
       id: 'amount',
       header: 'Amount',
       align: 'right',
       cell: (r) => <span className="font-semibold tabular-nums">{formatINR(r.amount || 0)}</span>,
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (r) => <StatusBadge status={r.status || 'PENDING'} />,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (r) =>
+        String(r.status || 'PENDING').toUpperCase() === 'PENDING' ? (
+          <Button
+            size="sm"
+            variant="outline"
+            loading={approveMutation.isPending}
+            onClick={() => approveMutation.mutate(r.id)}
+          >
+            Approve
+          </Button>
+        ) : (
+          <span className="text-xs text-slate-400">Posted</span>
+        ),
     },
   ]
 
