@@ -194,13 +194,32 @@ export function DashboardPage() {
               <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#252B27]">
                 {greetingText}
               </h1>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#193B2D] text-white text-[11px] font-semibold">
+                {user?.roleCode === 'SALES_EXECUTIVE'
+                  ? 'Retail Portal'
+                  : user?.roleCode === 'INVENTORY_USER'
+                  ? 'Inventory Portal'
+                  : user?.roleCode === 'ACCOUNTS_USER'
+                  ? 'Accounts Portal'
+                  : user?.roleCode === 'MANAGEMENT'
+                  ? 'Management Portal'
+                  : user?.roleCode === 'ADMINISTRATOR'
+                  ? 'Admin Portal'
+                  : 'Super Admin'}
+              </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#DCE8DD] text-[#193B2D] text-[11px] font-semibold">
                 <Clock className="w-3 h-3 text-[#315C46]" />
                 {PERIOD_LABELS[period]}
               </span>
             </div>
             <p className="text-sm text-[#737A75]">
-              Store revenue, footwear inventory, purchasing, and payables at a glance.
+              {user?.roleCode === 'SALES_EXECUTIVE'
+                ? 'Retail POS billing, customer lookup, size exchanges, and daily counter summary.'
+                : user?.roleCode === 'INVENTORY_USER'
+                ? 'Warehouse stock levels, rack locations, inward purchases, transfers, and damage logs.'
+                : user?.roleCode === 'ACCOUNTS_USER'
+                ? 'Ledgers, store expenses, vendor payables, bank reconciliation, and GST filings.'
+                : 'Store revenue, footwear inventory, purchasing, and payables at a glance.'}
             </p>
           </div>
 

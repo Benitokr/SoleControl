@@ -7,9 +7,16 @@ import { randomUUID } from 'crypto';
 
 import { z } from 'zod';
 
+const phoneSchema = z
+  .string()
+  .refine(
+    (v) => !v.trim() || (!/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15),
+    'Phone number must contain 10–15 digits and no letters'
+  );
+
 const CustomerSchema = z.object({
   name: z.string().min(2, 'Customer name must be at least 2 characters'),
-  phone: z.string().min(6).optional().or(z.literal('')),
+  phone: phoneSchema.optional().or(z.literal('')),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
   address: z.string().optional(),
   gstin: z.string().optional(),

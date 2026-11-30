@@ -4,7 +4,7 @@ import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
-import { getPGlite, withTransaction, resolveStoreId } from '../../lib/db.js';
+import { getPGlite, withTransaction } from '../../lib/db.js';
 
 export const saleRoutes = Router();
 saleRoutes.use(requireAuth);
@@ -120,11 +120,39 @@ saleRoutes.get('/:id', requirePermission('sales.view'), async (req, res, next) =
   try {
     const sale = await prisma.sale.findUnique({ where: { id: req.params.id } });
     if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
-    const [items, payments] = await Promise.all([
-      prisma.saleItem.findMany({ where: { saleId: req.params.id } }),
+    const pglite = getPGlite();
+    const [itemsRes, payments, returns, customer] = await Promise.all([
+      pglite.query(
+        `SELECT si.*, pv.sku, pv.barcode, a.name as article_name, s.name as size_label, c.name as colour_name
+         FROM "sale_items" si
+         LEFT JOIN "product_variants" pv ON pv.id = si.variant_id
+         LEFT JOIN "articles" a ON a.id = pv.article_id
+         LEFT JOIN "sizes" s ON s.id = pv.size_id
+         LEFT JOIN "colours" c ON c.id = pv.colour_id
+         WHERE si.sale_id = $1`,
+        [req.params.id]
+      ),
       prisma.salePayment.findMany({ where: { saleId: req.params.id } }),
+      prisma.saleReturn.findMany({ where: { saleId: req.params.id }, orderBy: { createdAt: 'desc' } }),
+      (sale as any).customerId ? prisma.customer.findUnique({ where: { id: (sale as any).customerId } }) : Promise.resolve(null),
     ]);
-    res.json({ data: { ...sale, items, payments } });
+    const returnedByItemRes = await pglite.query(
+      `SELECT sri.sale_item_id, COALESCE(SUM(sri.quantity), 0) as returned_qty
+       FROM "sale_return_items" sri
+       JOIN "sale_returns" sr ON sr.id = sri.return_id
+       WHERE sr.sale_id = $1
+       GROUP BY sri.sale_item_id`,
+      [req.params.id]
+    );
+    const returnedMap = new Map<string, number>();
+    for (const row of returnedByItemRes.rows as any[]) {
+      returnedMap.set(String(row.sale_item_id), Number(row.returned_qty || 0));
+    }
+    const items = (itemsRes.rows as any[]).map((r) => ({
+      ...r,
+      returnedQty: returnedMap.get(String(r.id)) || 0,
+    }));
+    res.json({ data: { ...sale, customer, items, payments, returns } });
   } catch (err) { next(err); }
 });
 
@@ -144,7 +172,7 @@ saleRoutes.post('/', requirePermission('sales.create'), async (req, res, next) =
       throw new AppError('items and payments are required', 400, 'VALIDATION_ERROR');
     }
 
-    const resolvedStore = await resolveStoreId(storeId);
+    const resolvedStore = storeId || 'default';
     const pglite = getPGlite();
     const negSetting = await prisma.setting.findUnique({ where: { key: 'stock.allow_negative' } }).catch(() => null);
     const allowNegative = (negSetting as any)?.value === true || (negSetting as any)?.value === 'true';
@@ -152,19 +180,29 @@ saleRoutes.post('/', requirePermission('sales.create'), async (req, res, next) =
     // Validate stock availability
     for (const item of items) {
       const balRes = await pglite.query(`SELECT COALESCE(SUM(quantity),0) as total FROM "stock_balances" WHERE variant_id = $1`, [item.variantId]);
-      if (!allowNegative && Number((balRes.rows[0] as any)?.total || 0) < item.quantity) {
+      if (Number((balRes.rows[0] as any)?.total || 0) < item.quantity) {
         throw new AppError(`Insufficient stock for variant ${item.variantId}`, 400, 'INSUFFICIENT_STOCK');
       }
     }
 
     // Calculate totals
-    const subtotal = items.reduce((s, i) => s + Number(i.sellingPrice ?? (i as any).unitPrice ?? i.mrp ?? 0) * i.quantity, 0);
+    const subtotal = items.reduce((s, i) => s + Number(i.sellingPrice) * i.quantity, 0);
     const { totalDiscount, appliedOffers } = await applyOffers(subtotal);
     const taxAmount = items.reduce((s, i) => s + Number(i.taxAmount || 0), 0);
     const totalAmount = subtotal - totalDiscount + taxAmount;
     const paidAmount = payments.reduce((s, p) => s + Number(p.amount), 0);
     const creditAmount = Math.max(0, totalAmount - paidAmount);
 
+    // Generate document number
+    let docNumber: string | null = null;
+    const dsRes = await pglite.query(`SELECT * FROM "document_series" WHERE type = 'SALE' AND store_id = $1 LIMIT 1`, [resolvedStore]);
+    if ((dsRes.rows[0] as any)?.id) {
+      const ds = dsRes.rows[0] as any;
+      const yr = new Date().getFullYear().toString().slice(-2);
+      const num = ds.current_number + 1;
+      docNumber = `${ds.prefix}-${yr}-${num}`;
+      await pglite.query(`UPDATE "document_series" SET current_number = $1 WHERE id = $2`, [num, ds.id]);
+    }
     const saleResult = await withTransaction(async (tx) => {
       // Lock stock rows with FOR UPDATE so concurrent cashiers cannot oversell the last pair
       const lockedBalances: { item: any; bal: any }[] = [];
@@ -223,15 +261,16 @@ saleRoutes.post('/', requirePermission('sales.create'), async (req, res, next) =
         }
       }
 
+      // Create payment records
       for (const payment of payments) {
         await tx.query(
           `INSERT INTO "sale_payments" ("id","sale_id","payment_mode","amount","reference")
            VALUES ($1,$2,$3,$4,$5)`,
-          [randomUUID(), saleId, payment.paymentMode || (payment as any).mode || 'CASH', payment.amount, payment.reference || null]
+          [randomUUID(), saleId, payment.paymentMode || 'CASH', payment.amount, payment.reference || null]
         );
       }
 
-      // Post balanced journal: Dr Cash/Bank, Cr Sales Revenue
+      // Post balanced journal: Dr Cash/Bank, Cr Sales Revenue (+ Output GST)
       const cashAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '1000' LIMIT 1`);
       const salesAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '4000' LIMIT 1`);
       const cashAcc = cashAccRes.rows[0] as any;
@@ -239,12 +278,18 @@ saleRoutes.post('/', requirePermission('sales.create'), async (req, res, next) =
       if (cashAcc?.id && salesAcc?.id) {
         const entryId = randomUUID();
         await tx.query(
-          `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","total_debit","total_credit","notes","posted_by","posted_at","created_at","updated_at")
-           VALUES ($1,$2,$3,'SALE',$4,'SALE','POSTED',$5,$5,$6,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
-          [entryId, resolvedStore, docNumber, saleId, totalAmount, `Sale ${docNumber}`, req.user!.id]
+          `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","description","total_debit","total_credit","notes","posted_by","posted_at","created_at","updated_at")
+           VALUES ($1,$2,$3,'SALE',$4,'SALE','POSTED',$5,$6,$6,$5,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+          [entryId, resolvedStore, docNumber, saleId, `Sale ${docNumber}`, totalAmount, req.user!.id]
         );
-        await tx.query(`INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","amount","debit","credit","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,$6,0,'Sale receipt')`, [randomUUID(), entryId, cashAcc.id, cashAcc.code || '1000', cashAcc.name || 'Cash', totalAmount]);
-        await tx.query(`INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","amount","debit","credit","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',$6,0,$6,'Sales revenue')`, [randomUUID(), entryId, salesAcc.id, salesAcc.code || '4000', salesAcc.name || 'Sales Revenue', totalAmount]);
+        await tx.query(
+          `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,0,$6,'Sale receipt')`,
+          [randomUUID(), entryId, cashAcc.id, cashAcc.code, cashAcc.name, totalAmount]
+        );
+        await tx.query(
+          `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',0,$6,$6,'Sales revenue')`,
+          [randomUUID(), entryId, salesAcc.id, salesAcc.code, salesAcc.name, totalAmount]
+        );
       }
 
       // Audit log
@@ -272,12 +317,17 @@ saleRoutes.post('/', requirePermission('sales.create'), async (req, res, next) =
       if (cust) {
         await prisma.customer.update({
           where: { id: customerId },
-          data: { lifetimeValue: Number((cust as any).lifetimeValue) + totalAmount, creditOutstanding: Number((cust as any).creditOutstanding) + creditAmount },
+          data: {
+            lifetimeValue: Number((cust as any).lifetimeValue) + totalAmount,
+            creditOutstanding: Number((cust as any).creditOutstanding) + creditAmount,
+          },
         });
       }
     }
 
-    res.status(201).json({ data: { ...saleResult, appliedOffers: appliedOffers.map(a => ({ name: a.offer.name, discount: a.discount })) } });
+    res.status(201).json({
+      data: { ...saleResult, appliedOffers: appliedOffers.map((a) => ({ name: a.offer.name, discount: a.discount })) },
+    });
   } catch (err) { next(err); }
 });
 
@@ -294,46 +344,301 @@ saleRoutes.post('/:id/return', requirePermission('sales.create'), async (req, re
 
     const sale = await prisma.sale.findUnique({ where: { id: req.params.id } });
     if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
-    if ((sale as any).status === 'VOIDED') throw new AppError('Cannot return a voided sale', 400, 'INVALID_STATE');
+    if (['VOIDED', 'CANCELLED'].includes(String((sale as any).status).toUpperCase())) {
+      throw new AppError('Cannot return a voided or cancelled sale', 400, 'INVALID_STATE');
+    }
 
-    const totalAmount = items.reduce((s, i) => s + Number(i.amount), 0);
+    const saleItems = await prisma.saleItem.findMany({ where: { saleId: req.params.id } });
+    const saleItemMap = new Map(saleItems.map((si: any) => [si.id, si]));
+
     const pglite = getPGlite();
-
-    const saleReturn = await prisma.saleReturn.create({
-      data: { id: randomUUID(), saleId: req.params.id, storeId: (sale as any).storeId, totalAmount, refundMode: refundMode || 'CASH', notes, actorId: req.user!.id },
-    });
+    const prevReturnsRes = await pglite.query(
+      `SELECT sri.sale_item_id, COALESCE(SUM(sri.quantity), 0) as returned_qty
+       FROM "sale_return_items" sri
+       JOIN "sale_returns" sr ON sr.id = sri.return_id
+       WHERE sr.sale_id = $1
+       GROUP BY sri.sale_item_id`,
+      [req.params.id]
+    );
+    const alreadyReturned = new Map<string, number>();
+    for (const r of prevReturnsRes.rows as any[]) {
+      alreadyReturned.set(String(r.sale_item_id), Number(r.returned_qty || 0));
+    }
 
     for (const item of items) {
-      await prisma.saleReturnItem.create({
-        data: { id: randomUUID(), returnId: saleReturn.id, saleItemId: item.saleItemId || '', variantId: item.variantId, quantity: item.quantity, amount: item.amount },
-      });
-
-      // Return stock to first available location for this store
-      const locRes = await pglite.query(`SELECT id FROM "locations" WHERE store_id = $1 ORDER BY created_at LIMIT 1`, [(sale as any).storeId]);
-      const locationId = (locRes.rows[0] as any)?.id || (sale as any).storeId;
-      const balRes = await pglite.query(`SELECT * FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 LIMIT 1`, [item.variantId, locationId]);
-      if (balRes.rows[0]) {
-        await pglite.query(`UPDATE "stock_balances" SET quantity = quantity + $1 WHERE id = $2`, [item.quantity, (balRes.rows[0] as any).id]);
-      } else {
-        await pglite.query(`INSERT INTO "stock_balances" ("id","variant_id","location_id","quantity") VALUES ($1,$2,$3,$4)`, [randomUUID(), item.variantId, locationId, item.quantity]);
+      if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+        throw new AppError('Return quantity must be a positive whole number', 400, 'INVALID_QUANTITY');
       }
-      await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: (sale as any).storeId, variantId: item.variantId, locationId, type: 'RETURN_IN', quantity: item.quantity, referenceId: saleReturn.id, referenceType: 'SALE_RETURN', actorId: req.user!.id } });
+      if (Number(item.amount) < 0) {
+        throw new AppError('Return amount cannot be negative', 400, 'VALIDATION_ERROR');
+      }
+      const matched = saleItemMap.get(item.saleItemId) as any;
+      if (!matched) {
+        throw new AppError(`Sale item ${item.saleItemId} does not belong to this invoice`, 400, 'VALIDATION_ERROR');
+      }
+      const prevQty = alreadyReturned.get(item.saleItemId) || 0;
+      const remaining = Number(matched.quantity) - prevQty;
+      if (item.quantity > remaining) {
+        throw new AppError(
+          `Cannot return ${item.quantity} unit(s); only ${remaining} remaining on invoice`,
+          400,
+          'INVALID_QUANTITY'
+        );
+      }
+      alreadyReturned.set(item.saleItemId, prevQty + item.quantity);
     }
 
-    // Post reversal journal
-    const cashAccRes = await pglite.query(`SELECT id FROM "accounts" WHERE "code" = '1000' LIMIT 1`);
-    const salesAccRes = await pglite.query(`SELECT id FROM "accounts" WHERE "code" = '4000' LIMIT 1`);
-    if ((cashAccRes.rows[0] as any)?.id && (salesAccRes.rows[0] as any)?.id) {
-      const entryId = randomUUID();
-      await pglite.query(
-        `INSERT INTO "journal_entries" ("id","store_id","reference","type","status","total_debit","total_credit","notes","posted_by","posted_at","created_at","updated_at") VALUES ($1,$2,$3,'SALE_RETURN','POSTED',$4,$4,$5,$6,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
-        [entryId, (sale as any).storeId, `RET-${saleReturn.id.slice(0, 8)}`, totalAmount, `Return for sale ${req.params.id}`, req.user!.id]
+    const totalAmount = items.reduce((s, i) => s + Number(i.amount), 0);
+
+    const saleReturn = await withTransaction(async (tx) => {
+      const returnId = randomUUID();
+      await tx.query(
+        `INSERT INTO "sale_returns" ("id","sale_id","store_id","total_amount","refund_mode","notes","created_by","created_at")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)`,
+        [returnId, req.params.id, (sale as any).storeId, totalAmount, refundMode || 'CASH', notes || null, req.user!.id]
       );
-      await pglite.query(`INSERT INTO "journal_lines" ("id","entry_id","account_id","type","amount","description") VALUES (gen_random_uuid()::text,$1,$2,'DEBIT',$3,'Return refund')`, [entryId, (salesAccRes.rows[0] as any).id, totalAmount]);
-      await pglite.query(`INSERT INTO "journal_lines" ("id","entry_id","account_id","type","amount","description") VALUES (gen_random_uuid()::text,$1,$2,'CREDIT',$3,'Refund paid')`, [entryId, (cashAccRes.rows[0] as any).id, totalAmount]);
-    }
+
+      const locRes = await tx.query(
+        `SELECT id FROM "locations" WHERE store_id = $1 ORDER BY created_at LIMIT 1`,
+        [(sale as any).storeId]
+      );
+      const locationId = (locRes.rows[0] as any)?.id || (sale as any).storeId;
+
+      for (const item of items) {
+        await tx.query(
+          `INSERT INTO "sale_return_items" ("id","return_id","sale_item_id","variant_id","quantity","amount")
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [randomUUID(), returnId, item.saleItemId, item.variantId, item.quantity, item.amount]
+        );
+
+        const balRes = await tx.query(
+          `SELECT id FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 LIMIT 1 FOR UPDATE`,
+          [item.variantId, locationId]
+        );
+        if (balRes.rows[0]) {
+          await tx.query(`UPDATE "stock_balances" SET quantity = quantity + $1 WHERE id = $2`, [
+            item.quantity,
+            (balRes.rows[0] as any).id,
+          ]);
+        } else {
+          await tx.query(
+            `INSERT INTO "stock_balances" ("id","variant_id","location_id","quantity") VALUES ($1,$2,$3,$4)`,
+            [randomUUID(), item.variantId, locationId, item.quantity]
+          );
+        }
+
+        await tx.query(
+          `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+           VALUES ($1,$2,$3,$4,'RETURN_IN',$5,$6,'SALE_RETURN',$7,CURRENT_TIMESTAMP)`,
+          [randomUUID(), (sale as any).storeId, item.variantId, locationId, item.quantity, returnId, req.user!.id]
+        );
+      }
+
+      // Update sale status (RETURNED if all items returned, else PARTIALLY_RETURNED)
+      const allReturned = saleItems.every((si: any) => (alreadyReturned.get(si.id) || 0) >= Number(si.quantity));
+      await tx.query(`UPDATE "sales" SET status = $1 WHERE id = $2`, [
+        allReturned ? 'RETURNED' : 'PARTIALLY_RETURNED',
+        req.params.id,
+      ]);
+
+      // Post reversal journal
+      const cashAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '1000' LIMIT 1`);
+      const salesAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '4000' LIMIT 1`);
+      const cashAcc = cashAccRes.rows[0] as any;
+      const salesAcc = salesAccRes.rows[0] as any;
+      if (cashAcc?.id && salesAcc?.id && totalAmount > 0) {
+        const entryId = randomUUID();
+        await tx.query(
+          `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","description","total_debit","total_credit","notes","posted_by","posted_at","created_at","updated_at")
+           VALUES ($1,$2,$3,'SALE_RETURN',$4,'SALE_RETURN','POSTED',$5,$6,$6,$5,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+          [entryId, (sale as any).storeId, `RET-${returnId.slice(0, 8)}`, returnId, `Return for sale ${req.params.id}`, totalAmount, req.user!.id]
+        );
+        await tx.query(
+          `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,0,$6,'Return refund')`,
+          [randomUUID(), entryId, salesAcc.id, salesAcc.code, salesAcc.name, totalAmount]
+        );
+        await tx.query(
+          `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',0,$6,$6,'Refund paid')`,
+          [randomUUID(), entryId, cashAcc.id, cashAcc.code, cashAcc.name, totalAmount]
+        );
+      }
+
+      const retRes = await tx.query(`SELECT * FROM "sale_returns" WHERE id = $1`, [returnId]);
+      return retRes.rows[0];
+    });
 
     res.status(201).json({ data: saleReturn });
+  } catch (err) { next(err); }
+});
+
+saleRoutes.post('/:id/exchange', requirePermission('sales.create'), async (req, res, next) => {
+  try {
+    await checkSalesEnabled();
+
+    const { returnItem, newItem, paymentMode, notes } = req.body as {
+      returnItem: { saleItemId: string; variantId: string; quantity: number };
+      newItem: { variantId: string; quantity: number; sellingPrice?: number };
+      paymentMode?: string;
+      notes?: string;
+    };
+
+    if (!returnItem?.saleItemId || !returnItem?.variantId || !newItem?.variantId) {
+      throw new AppError('returnItem and newItem are required', 400, 'VALIDATION_ERROR');
+    }
+    if (!Number.isInteger(returnItem.quantity) || returnItem.quantity <= 0 || !Number.isInteger(newItem.quantity) || newItem.quantity <= 0) {
+      throw new AppError('Exchange quantities must be positive whole numbers', 400, 'INVALID_QUANTITY');
+    }
+
+    const sale = await prisma.sale.findUnique({ where: { id: req.params.id } });
+    if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
+    if (['VOIDED', 'CANCELLED'].includes(String((sale as any).status).toUpperCase())) {
+      throw new AppError('Cannot exchange items on a voided or cancelled sale', 400, 'INVALID_STATE');
+    }
+
+    const saleItems = await prisma.saleItem.findMany({ where: { saleId: req.params.id } });
+    const matchedItem = saleItems.find((si: any) => si.id === returnItem.saleItemId) as any;
+    if (!matchedItem) {
+      throw new AppError('Original sale item not found on this invoice', 400, 'VALIDATION_ERROR');
+    }
+
+    const pglite = getPGlite();
+    const prevRetRes = await pglite.query(
+      `SELECT COALESCE(SUM(sri.quantity), 0) as returned_qty
+       FROM "sale_return_items" sri
+       JOIN "sale_returns" sr ON sr.id = sri.return_id
+       WHERE sr.sale_id = $1 AND sri.sale_item_id = $2`,
+      [req.params.id, returnItem.saleItemId]
+    );
+    const alreadyRet = Number((prevRetRes.rows[0] as any)?.returned_qty || 0);
+    const remaining = Number(matchedItem.quantity) - alreadyRet;
+    if (returnItem.quantity > remaining) {
+      throw new AppError(`Only ${remaining} unit(s) available to exchange`, 400, 'INVALID_QUANTITY');
+    }
+
+    const newVariant = await prisma.productVariant.findUnique({ where: { id: newItem.variantId } }) as any;
+    if (!newVariant) throw new AppError('Replacement variant not found', 404, 'NOT_FOUND');
+
+    const unitReturnPrice = Number(matchedItem.unitPrice ?? matchedItem.sellingPrice ?? matchedItem.mrp ?? 0);
+    const returnAmount = unitReturnPrice * returnItem.quantity;
+    const unitNewPrice = Number(newItem.sellingPrice ?? newVariant.sellingPrice ?? newVariant.mrp ?? 0);
+    const newAmount = unitNewPrice * newItem.quantity;
+    const priceDiff = Math.round((newAmount - returnAmount) * 100) / 100;
+
+    const negSetting = await prisma.setting.findUnique({ where: { key: 'stock.allow_negative' } }).catch(() => null);
+    const allowNegative = (negSetting as any)?.value === true || (negSetting as any)?.value === 'true';
+
+    const result = await withTransaction(async (tx) => {
+      // Lock & validate replacement stock
+      const newBalRes = await tx.query(
+        `SELECT * FROM "stock_balances" WHERE variant_id = $1 ORDER BY quantity DESC LIMIT 1 FOR UPDATE`,
+        [newItem.variantId]
+      );
+      const newBal = newBalRes.rows[0] as any;
+      const available = Number(newBal?.quantity || 0);
+      if (!allowNegative && available < newItem.quantity) {
+        throw new AppError(`Insufficient stock for replacement SKU (${available} available)`, 400, 'INSUFFICIENT_STOCK');
+      }
+
+      const locRes = await tx.query(
+        `SELECT id FROM "locations" WHERE store_id = $1 ORDER BY created_at LIMIT 1`,
+        [(sale as any).storeId]
+      );
+      const defaultLocId = (locRes.rows[0] as any)?.id || (sale as any).storeId;
+
+      // 1. Record return of old item & restore its stock
+      const returnId = randomUUID();
+      const exchangeNote = `Exchange: returned ${returnItem.quantity}x -> issued ${newItem.quantity}x ${newVariant.sku}${notes ? ` (${notes})` : ''}`;
+      await tx.query(
+        `INSERT INTO "sale_returns" ("id","sale_id","store_id","total_amount","refund_mode","notes","created_by","created_at")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)`,
+        [returnId, req.params.id, (sale as any).storeId, returnAmount, paymentMode || 'EXCHANGE', exchangeNote, req.user!.id]
+      );
+      await tx.query(
+        `INSERT INTO "sale_return_items" ("id","return_id","sale_item_id","variant_id","quantity","amount")
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [randomUUID(), returnId, returnItem.saleItemId, returnItem.variantId, returnItem.quantity, returnAmount]
+      );
+
+      const retBalRes = await tx.query(
+        `SELECT id FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 LIMIT 1 FOR UPDATE`,
+        [returnItem.variantId, defaultLocId]
+      );
+      if (retBalRes.rows[0]) {
+        await tx.query(`UPDATE "stock_balances" SET quantity = quantity + $1 WHERE id = $2`, [
+          returnItem.quantity,
+          (retBalRes.rows[0] as any).id,
+        ]);
+      } else {
+        await tx.query(
+          `INSERT INTO "stock_balances" ("id","variant_id","location_id","quantity") VALUES ($1,$2,$3,$4)`,
+          [randomUUID(), returnItem.variantId, defaultLocId, returnItem.quantity]
+        );
+      }
+      await tx.query(
+        `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+         VALUES ($1,$2,$3,$4,'RETURN_IN',$5,$6,'SALE_EXCHANGE',$7,CURRENT_TIMESTAMP)`,
+        [randomUUID(), (sale as any).storeId, returnItem.variantId, defaultLocId, returnItem.quantity, returnId, req.user!.id]
+      );
+
+      // 2. Deduct replacement stock
+      const outLocId = newBal?.location_id || defaultLocId;
+      if (newBal) {
+        await tx.query(`UPDATE "stock_balances" SET quantity = quantity - $1 WHERE id = $2`, [
+          newItem.quantity,
+          newBal.id,
+        ]);
+      } else {
+        await tx.query(
+          `INSERT INTO "stock_balances" ("id","variant_id","location_id","quantity") VALUES ($1,$2,$3,$4)`,
+          [randomUUID(), newItem.variantId, outLocId, -newItem.quantity]
+        );
+      }
+      await tx.query(
+        `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+         VALUES ($1,$2,$3,$4,'SALE_OUT',$5,$6,'SALE_EXCHANGE',$7,CURRENT_TIMESTAMP)`,
+        [randomUUID(), (sale as any).storeId, newItem.variantId, outLocId, -newItem.quantity, returnId, req.user!.id]
+      );
+
+      // 3. Post journal if there is a price difference
+      if (priceDiff !== 0) {
+        const cashAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '1000' LIMIT 1`);
+        const salesAccRes = await tx.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '4000' LIMIT 1`);
+        const cashAcc = cashAccRes.rows[0] as any;
+        const salesAcc = salesAccRes.rows[0] as any;
+        if (cashAcc?.id && salesAcc?.id) {
+          const absDiff = Math.abs(priceDiff);
+          const entryId = randomUUID();
+          await tx.query(
+            `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","description","total_debit","total_credit","notes","posted_by","posted_at","created_at","updated_at")
+             VALUES ($1,$2,$3,'SALE_EXCHANGE',$4,'SALE_EXCHANGE','POSTED',$5,$6,$6,$5,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+            [entryId, (sale as any).storeId, `EXC-${returnId.slice(0, 8)}`, returnId, exchangeNote, absDiff, req.user!.id]
+          );
+          if (priceDiff > 0) {
+            await tx.query(
+              `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,0,$6,'Exchange top-up received')`,
+              [randomUUID(), entryId, cashAcc.id, cashAcc.code, cashAcc.name, absDiff]
+            );
+            await tx.query(
+              `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',0,$6,$6,'Exchange price difference')`,
+              [randomUUID(), entryId, salesAcc.id, salesAcc.code, salesAcc.name, absDiff]
+            );
+          } else {
+            await tx.query(
+              `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,0,$6,'Exchange price refund')`,
+              [randomUUID(), entryId, salesAcc.id, salesAcc.code, salesAcc.name, absDiff]
+            );
+            await tx.query(
+              `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',0,$6,$6,'Exchange refund paid')`,
+              [randomUUID(), entryId, cashAcc.id, cashAcc.code, cashAcc.name, absDiff]
+            );
+          }
+        }
+      }
+
+      return { returnId, returnAmount, newAmount, priceDiff, newSku: newVariant.sku };
+    });
+
+    res.status(201).json({ data: result });
   } catch (err) { next(err); }
 });
 

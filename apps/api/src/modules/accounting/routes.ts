@@ -201,3 +201,109 @@ accountingRoutes.get('/payment-register', requirePermission('accounting.view'), 
   } catch (err) { next(err); }
 });
 
+async function ensureExpensesTable() {
+  const pglite = getPGlite();
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "expenses" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT NOT NULL,
+      "expense_date" DATE NOT NULL DEFAULT CURRENT_DATE,
+      "category" TEXT NOT NULL,
+      "description" TEXT NOT NULL,
+      "amount" NUMERIC(14,2) NOT NULL,
+      "payment_mode" TEXT NOT NULL DEFAULT 'CASH',
+      "reference" TEXT,
+      "account_id" TEXT,
+      "journal_entry_id" TEXT,
+      "actor_id" TEXT,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+// GET /expenses
+accountingRoutes.get('/expenses', requirePermission('accounting.view'), async (req, res, next) => {
+  try {
+    await ensureExpensesTable();
+    const pglite = getPGlite();
+    const r = await pglite.query(`SELECT * FROM "expenses" ORDER BY expense_date DESC, created_at DESC LIMIT 200`);
+    res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
+// POST /expenses
+accountingRoutes.post('/expenses', requirePermission('accounting.create'), async (req, res, next) => {
+  try {
+    await ensureExpensesTable();
+    const { category, description, amount, paymentMode, expenseDate, reference, accountId, storeId } = req.body as {
+      category: string;
+      description: string;
+      amount: number;
+      paymentMode?: string;
+      expenseDate?: string;
+      reference?: string;
+      accountId?: string;
+      storeId?: string;
+    };
+    const amt = Number(amount);
+    if (!category?.trim() || !description?.trim() || !Number.isFinite(amt) || amt <= 0) {
+      throw new AppError('Category, description, and a positive amount are required', 400, 'VALIDATION_ERROR');
+    }
+
+    const pglite = getPGlite();
+    let stId = storeId || req.user!.storeId;
+    if (!stId) {
+      const storeRes = await pglite.query(`SELECT id FROM "stores" LIMIT 1`);
+      stId = (storeRes.rows[0] as any)?.id || 'default';
+    }
+    const id = randomUUID();
+    const mode = (paymentMode || 'CASH').toUpperCase();
+
+    // Find credit account (1010 Bank for BANK/UPI/CARD, else 1000 Cash)
+    const creditCode = mode === 'CASH' ? '1000' : '1010';
+    let creditAccRes = await pglite.query(`SELECT id, code, name FROM "accounts" WHERE "code" = $1 LIMIT 1`, [creditCode]);
+    if (!creditAccRes.rows.length) {
+      creditAccRes = await pglite.query(`SELECT id, code, name FROM "accounts" WHERE "code" = '1000' LIMIT 1`);
+    }
+    const creditAcc = creditAccRes.rows[0] as any;
+    // Find debit expense account (provided or 5100/5000/any EXPENSE)
+    let debitAcc: any = null;
+    if (accountId) {
+      const dRes = await pglite.query(`SELECT id, code, name FROM "accounts" WHERE id = $1 LIMIT 1`, [accountId]);
+      debitAcc = dRes.rows[0];
+    } else {
+      const expAccRes = await pglite.query(
+        `SELECT id, code, name FROM "accounts" WHERE "type" = 'EXPENSE' ORDER BY code DESC LIMIT 1`
+      );
+      debitAcc = expAccRes.rows[0];
+    }
+    const debitAccId = debitAcc?.id;
+
+    let journalEntryId: string | null = null;
+    if (debitAcc?.id && creditAcc?.id) {
+      journalEntryId = randomUUID();
+      const ref = reference?.trim() || `EXP-${id.slice(0, 8).toUpperCase()}`;
+      await pglite.query(
+        `INSERT INTO "journal_entries" ("id","store_id","reference","reference_type","reference_id","type","status","description","total_debit","total_credit","notes","posted_by","posted_at","created_by","created_at","updated_at")
+         VALUES ($1,$2,$3,'EXPENSE',$4,'EXPENSE','POSTED',$5,$6,$6,$5,$7,CURRENT_TIMESTAMP,$7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+        [journalEntryId, stId, ref, id, `${category.trim()}: ${description.trim()}`, amt, req.user!.id]
+      );
+      await pglite.query(
+        `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'DEBIT',$6,0,$6,$7)`,
+        [randomUUID(), journalEntryId, debitAcc.id, debitAcc.code, debitAcc.name, amt, description.trim()]
+      );
+      await pglite.query(
+        `INSERT INTO "journal_lines" ("id","journal_entry_id","entry_id","account_id","account_code","account_name","type","debit","credit","amount","description") VALUES ($1,$2,$2,$3,$4,$5,'CREDIT',0,$6,$6,$7)`,
+        [randomUUID(), journalEntryId, creditAcc.id, creditAcc.code, creditAcc.name, amt, `Paid via ${mode}`]
+      );
+    }
+
+    const r = await pglite.query(
+      `INSERT INTO "expenses" ("id","store_id","expense_date","category","description","amount","payment_mode","reference","account_id","journal_entry_id","actor_id")
+       VALUES ($1,$2,COALESCE($3::date, CURRENT_DATE),$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [id, stId, expenseDate || null, category.trim(), description.trim(), amt, mode, reference?.trim() || null, debitAccId || null, journalEntryId, req.user!.id]
+    );
+    res.status(201).json({ data: r.rows[0] });
+  } catch (err) { next(err); }
+});
+

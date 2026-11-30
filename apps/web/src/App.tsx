@@ -124,43 +124,71 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+function AccessDeniedPage() {
+  const user = useAuthStore((s) => s.user)
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-10 text-center max-w-md mx-auto my-12 space-y-3">
+      <p className="text-xs font-mono font-semibold text-red-600">403 · ACCESS RESTRICTED</p>
+      <h1 className="text-xl font-semibold text-slate-900">Permission Required</h1>
+      <p className="text-sm text-slate-500">
+        Your current role ({user?.roleName || 'User'}) does not have access to this module.
+      </p>
+      <div className="pt-2">
+        <Link
+          to="/dashboard"
+          className="inline-flex items-center px-4 py-2 rounded-lg bg-[#193B2D] text-white text-sm font-medium hover:bg-[#315C46]"
+        >
+          Return to Portal Home
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+function RequirePermission({ permission, children }: { permission: string; children: React.ReactNode }) {
+  const hasPermission = useAuthStore((s) => s.hasPermission)
+  if (!hasPermission(permission)) return <AccessDeniedPage />
+  return <>{children}</>
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/retail/login" element={<LoginPage />} />
         <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Suspense fallback={<PageFallback />}><DashboardPage /></Suspense>} />
-          <Route path="users" element={<Suspense fallback={<PageFallback />}><UsersPage /></Suspense>} />
-          <Route path="roles" element={<Suspense fallback={<PageFallback />}><RolesPage /></Suspense>} />
-          <Route path="company" element={<Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense>} />
-          <Route path="masters" element={<Suspense fallback={<PageFallback />}><MastersPage /></Suspense>} />
-          <Route path="masters/articles/new" element={<Suspense fallback={<PageFallback />}><ArticleNewPage /></Suspense>} />
-          <Route path="locations" element={<Suspense fallback={<PageFallback />}><LocationsPage /></Suspense>} />
-          <Route path="vendors" element={<Suspense fallback={<PageFallback />}><VendorsPage /></Suspense>} />
-          <Route path="purchases" element={<Suspense fallback={<PageFallback />}><PurchasesPage /></Suspense>} />
-          <Route path="purchases/new" element={<Suspense fallback={<PageFallback />}><PurchaseNewPage /></Suspense>} />
-          <Route path="inventory" element={<Suspense fallback={<PageFallback />}><InventoryPage /></Suspense>} />
-          <Route path="display" element={<Suspense fallback={<PageFallback />}><DisplayStockPage /></Suspense>} />
-          <Route path="transfers" element={<Suspense fallback={<PageFallback />}><TransfersPage /></Suspense>} />
-          <Route path="ageing" element={<Suspense fallback={<PageFallback />}><AgeingPage /></Suspense>} />
-          <Route path="damage" element={<Suspense fallback={<PageFallback />}><DamagedGoodsPage /></Suspense>} />
-          <Route path="sales" element={<Suspense fallback={<PageFallback />}><SalesPage /></Suspense>} />
-          <Route path="sales/pos" element={<Suspense fallback={<PageFallback />}><PosBillingPage /></Suspense>} />
-          <Route path="customers" element={<Suspense fallback={<PageFallback />}><CustomersPage /></Suspense>} />
-          <Route path="offers" element={<Suspense fallback={<PageFallback />}><OffersPage /></Suspense>} />
-          <Route path="barcodes" element={<Suspense fallback={<PageFallback />}><BarcodesPage /></Suspense>} />
-          <Route path="accounting" element={<Suspense fallback={<PageFallback />}><AccountingPage /></Suspense>} />
-          <Route path="capital" element={<Suspense fallback={<PageFallback />}><CapitalPage /></Suspense>} />
-          <Route path="bank-gst" element={<Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense>} />
-          <Route path="reports" element={<Suspense fallback={<PageFallback />}><ReportsPage /></Suspense>} />
-          <Route path="notifications" element={<Suspense fallback={<PageFallback />}><NotificationsPage /></Suspense>} />
-          <Route path="audit" element={<Suspense fallback={<PageFallback />}><AuditPage /></Suspense>} />
-          <Route path="integrations" element={<Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense>} />
-          <Route path="database" element={<Suspense fallback={<PageFallback />}><DatabasePage /></Suspense>} />
-          <Route path="insights" element={<Suspense fallback={<PageFallback />}><InsightsPage /></Suspense>} />
-          <Route path="system-health" element={<Suspense fallback={<PageFallback />}><SystemHealthPage /></Suspense>} />
+          <Route path="users" element={<RequirePermission permission="users.view"><Suspense fallback={<PageFallback />}><UsersPage /></Suspense></RequirePermission>} />
+          <Route path="roles" element={<RequirePermission permission="roles.view"><Suspense fallback={<PageFallback />}><RolesPage /></Suspense></RequirePermission>} />
+          <Route path="company" element={<RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission>} />
+          <Route path="masters" element={<RequirePermission permission="masters.view"><Suspense fallback={<PageFallback />}><MastersPage /></Suspense></RequirePermission>} />
+          <Route path="masters/articles/new" element={<RequirePermission permission="masters.create"><Suspense fallback={<PageFallback />}><ArticleNewPage /></Suspense></RequirePermission>} />
+          <Route path="locations" element={<RequirePermission permission="locations.view"><Suspense fallback={<PageFallback />}><LocationsPage /></Suspense></RequirePermission>} />
+          <Route path="vendors" element={<RequirePermission permission="vendors.view"><Suspense fallback={<PageFallback />}><VendorsPage /></Suspense></RequirePermission>} />
+          <Route path="purchases" element={<RequirePermission permission="purchases.view"><Suspense fallback={<PageFallback />}><PurchasesPage /></Suspense></RequirePermission>} />
+          <Route path="purchases/new" element={<RequirePermission permission="purchases.create"><Suspense fallback={<PageFallback />}><PurchaseNewPage /></Suspense></RequirePermission>} />
+          <Route path="inventory" element={<RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPage /></Suspense></RequirePermission>} />
+          <Route path="display" element={<RequirePermission permission="display_stock.view"><Suspense fallback={<PageFallback />}><DisplayStockPage /></Suspense></RequirePermission>} />
+          <Route path="transfers" element={<RequirePermission permission="stock_transfers.view"><Suspense fallback={<PageFallback />}><TransfersPage /></Suspense></RequirePermission>} />
+          <Route path="ageing" element={<RequirePermission permission="ageing.view"><Suspense fallback={<PageFallback />}><AgeingPage /></Suspense></RequirePermission>} />
+          <Route path="damage" element={<RequirePermission permission="damaged_goods.view"><Suspense fallback={<PageFallback />}><DamagedGoodsPage /></Suspense></RequirePermission>} />
+          <Route path="sales" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPage /></Suspense></RequirePermission>} />
+          <Route path="sales/pos" element={<RequirePermission permission="sales.create"><Suspense fallback={<PageFallback />}><PosBillingPage /></Suspense></RequirePermission>} />
+          <Route path="customers" element={<RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><CustomersPage /></Suspense></RequirePermission>} />
+          <Route path="offers" element={<RequirePermission permission="offers.view"><Suspense fallback={<PageFallback />}><OffersPage /></Suspense></RequirePermission>} />
+          <Route path="barcodes" element={<RequirePermission permission="barcodes.view"><Suspense fallback={<PageFallback />}><BarcodesPage /></Suspense></RequirePermission>} />
+          <Route path="accounting" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission>} />
+          <Route path="capital" element={<RequirePermission permission="capital.view"><Suspense fallback={<PageFallback />}><CapitalPage /></Suspense></RequirePermission>} />
+          <Route path="bank-gst" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission>} />
+          <Route path="reports" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission>} />
+          <Route path="notifications" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><NotificationsPage /></Suspense></RequirePermission>} />
+          <Route path="audit" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><AuditPage /></Suspense></RequirePermission>} />
+          <Route path="integrations" element={<RequirePermission permission="integrations.view"><Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense></RequirePermission>} />
+          <Route path="database" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><DatabasePage /></Suspense></RequirePermission>} />
+          <Route path="insights" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><InsightsPage /></Suspense></RequirePermission>} />
+          <Route path="system-health" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><SystemHealthPage /></Suspense></RequirePermission>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

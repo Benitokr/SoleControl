@@ -233,12 +233,13 @@ export function AppShell() {
   )
 
   const QUICK_ACTIONS = useMemo(
-    () => [
-      { label: 'Action: New Sale (POS)', to: '/sales/pos', group: 'Quick Action', icon: <Plus className="w-4 h-4 text-teal-600" /> },
-      { label: 'Action: New Purchase Bill', to: '/purchases/new', group: 'Quick Action', icon: <Plus className="w-4 h-4 text-teal-600" /> },
-      { label: 'Action: New Footwear Article', to: '/masters/articles/new', group: 'Quick Action', icon: <Plus className="w-4 h-4 text-teal-600" /> },
-    ],
-    []
+    () =>
+      [
+        { label: 'Action: New Sale (POS)', to: '/sales/pos', group: 'Quick Action', permission: 'sales.create', icon: <Plus className="w-4 h-4 text-teal-600" /> },
+        { label: 'Action: New Purchase Bill', to: '/purchases/new', group: 'Quick Action', permission: 'purchases.create', icon: <Plus className="w-4 h-4 text-teal-600" /> },
+        { label: 'Action: New Footwear Article', to: '/masters/articles/new', group: 'Quick Action', permission: 'masters.create', icon: <Plus className="w-4 h-4 text-teal-600" /> },
+      ].filter((a) => hasPermission(a.permission)),
+    [hasPermission]
   )
 
   const filteredPalette = useMemo(() => {
@@ -498,6 +499,19 @@ export function AppShell() {
               <span className="text-[#737A75] hidden sm:inline">{routeMeta.group}</span>
               <span className="text-[#E4E5DC] hidden sm:inline">/</span>
               <span className="font-semibold text-[#252B27] truncate">{routeMeta.title}</span>
+              <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-[#DCE8DD] text-[#193B2D]">
+                {user?.roleCode === 'SALES_EXECUTIVE'
+                  ? 'Retail Portal'
+                  : user?.roleCode === 'INVENTORY_USER'
+                  ? 'Inventory Portal'
+                  : user?.roleCode === 'ACCOUNTS_USER'
+                  ? 'Accounts Portal'
+                  : user?.roleCode === 'MANAGEMENT'
+                  ? 'Management Portal'
+                  : user?.roleCode === 'ADMINISTRATOR'
+                  ? 'Admin Portal'
+                  : 'Super Admin'}
+              </span>
             </div>
           </div>
 

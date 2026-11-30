@@ -6,10 +6,10 @@ import { api } from '../lib/api'
 import { formatINR, formatDateIN, toISODate, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, DataTable, StatusBadge, Button, FullPageForm, FormField,
-  SearchableCombobox, DatePicker, MoneyInput, HubTabs, ColumnDef, inputBaseClass,
+  SearchableCombobox, DatePicker, MoneyInput, HubTabs, ColumnDef, Drawer, inputBaseClass,
 } from '../components/ui'
 
-type AccTab = 'daybook' | 'ledgers' | 'journals' | 'trial' | 'pnl' | 'bs'
+type AccTab = 'daybook' | 'expenses' | 'ledgers' | 'journals' | 'trial' | 'pnl' | 'bs'
 
 interface JournalLine {
   id: string
@@ -22,6 +22,12 @@ export function AccountingPage() {
   const qc = useQueryClient()
   const [tab, setTab] = useState<AccTab>('daybook')
   const [newJournalMode, setNewJournalMode] = useState(false)
+  const [showExpenseDrawer, setShowExpenseDrawer] = useState(false)
+  const [expCategory, setExpCategory] = useState('Rent & Utilities')
+  const [expDescription, setExpDescription] = useState('')
+  const [expAmount, setExpAmount] = useState(0)
+  const [expMode, setExpMode] = useState('CASH')
+  const [expDate, setExpDate] = useState(toISODate(new Date()))
 
   // Manual journal state
   const [entryDate, setEntryDate] = useState(toISODate(new Date()))
@@ -41,8 +47,14 @@ export function AccountingPage() {
     queryFn: () => api.get('/accounting/journals').then((r) => r.data?.data ?? []),
   })
 
+  const { data: expensesData, isLoading: loadingExp, error: expErr, refetch: refetchExp } = useQuery({
+    queryKey: ['accounting-expenses'],
+    queryFn: () => api.get('/accounting/expenses').then((r) => r.data?.data ?? []),
+  })
+
   const accounts: any[] = Array.isArray(accountsData) ? accountsData : []
   const journals: any[] = Array.isArray(journalsData) ? journalsData : []
+  const expenses: any[] = Array.isArray(expensesData) ? expensesData : []
 
   const totalDebit = jLines.reduce((s, l) => s + (Number(l.debit) || 0), 0)
   const totalCredit = jLines.reduce((s, l) => s + (Number(l.credit) || 0), 0)
@@ -51,22 +63,45 @@ export function AccountingPage() {
   const createJournalMutation = useMutation({
     mutationFn: () =>
       api.post('/accounting/journals', {
-        entryDate,
-        narration: narration.trim(),
+        reference: `JRN-${entryDate.replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`,
+        type: 'MANUAL',
+        notes: narration.trim(),
         lines: jLines.map((l) => ({
           accountId: l.accountId,
-          debit: l.debit,
-          credit: l.credit,
+          type: l.debit > 0 ? 'DEBIT' : 'CREDIT',
+          amount: l.debit > 0 ? Number(l.debit) : Number(l.credit),
+          description: narration.trim(),
         })),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['accounting-journals'] })
       qc.invalidateQueries({ queryKey: ['accounting-accounts'] })
-      toast.success('Journal entry posted')
+      toast.success('Journal entry created')
       setNewJournalMode(false)
       setNarration('')
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to post journal entry')),
+  })
+
+  const createExpenseMutation = useMutation({
+    mutationFn: () =>
+      api.post('/accounting/expenses', {
+        category: expCategory,
+        description: expDescription.trim(),
+        amount: expAmount,
+        paymentMode: expMode,
+        expenseDate: expDate,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['accounting-expenses'] })
+      qc.invalidateQueries({ queryKey: ['accounting-journals'] })
+      qc.invalidateQueries({ queryKey: ['accounting-accounts'] })
+      toast.success('Expense recorded and posted to ledger')
+      setShowExpenseDrawer(false)
+      setExpDescription('')
+      setExpAmount(0)
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to record expense')),
   })
 
   if (newJournalMode) {
@@ -214,30 +249,59 @@ export function AccountingPage() {
       header: 'Voucher no.',
       cell: (r) => (
         <span className="font-mono text-xs text-teal-700">
-          {r.entry_number || r.entryNumber || String(r.id).slice(0, 10)}
+          {r.reference || r.entry_number || r.entryNumber || String(r.id).slice(0, 10)}
         </span>
       ),
     },
     {
       id: 'date',
       header: 'Date',
-      cell: (r) => formatDateIN(r.entry_date || r.entryDate || r.created_at),
+      cell: (r) => formatDateIN(r.posted_at || r.entry_date || r.entryDate || r.created_at),
     },
     {
       id: 'narration',
       header: 'Narration / Source',
-      cell: (r) => <span className="font-medium text-slate-900">{r.narration || r.description || '—'}</span>,
+      cell: (r) => <span className="font-medium text-slate-900">{r.notes || r.narration || r.description || '—'}</span>,
     },
     {
       id: 'amount',
       header: 'Amount',
       align: 'right',
-      cell: (r) => formatINR(r.total_amount ?? r.totalAmount ?? 0),
+      cell: (r) => formatINR(r.total_debit ?? r.total_amount ?? r.totalAmount ?? 0),
     },
     {
       id: 'status',
       header: 'Status',
       cell: (r) => <StatusBadge status={r.status || 'POSTED'} />,
+    },
+  ]
+
+  const expenseCols: ColumnDef<any>[] = [
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (r) => formatDateIN(r.expense_date || r.created_at),
+    },
+    {
+      id: 'category',
+      header: 'Category',
+      cell: (r) => <StatusBadge status="ACTIVE" label={r.category} tone="teal" />,
+    },
+    {
+      id: 'description',
+      header: 'Description',
+      cell: (r) => <span className="font-medium text-slate-900">{r.description}</span>,
+    },
+    {
+      id: 'mode',
+      header: 'Paid via',
+      cell: (r) => <span className="text-slate-600">{r.payment_mode || 'CASH'}</span>,
+    },
+    {
+      id: 'amount',
+      header: 'Amount',
+      align: 'right',
+      cell: (r) => <span className="font-semibold tabular-nums">{formatINR(r.amount)}</span>,
     },
   ]
 
@@ -267,6 +331,7 @@ export function AccountingPage() {
 
   const TABS: { key: AccTab; label: string }[] = [
     { key: 'daybook', label: 'Day Book' },
+    { key: 'expenses', label: 'Expenses' },
     { key: 'ledgers', label: 'Ledgers (COA)' },
     { key: 'journals', label: 'Journal Entries' },
     { key: 'trial', label: 'Trial Balance' },
@@ -278,12 +343,17 @@ export function AccountingPage() {
     <div className="space-y-5">
       <PageHeader
         title="Accounting & Ledgers"
-        description="Double-entry day book, chart of accounts, manual journals, and financial statements."
+        description="Double-entry day book, store expenses, chart of accounts, manual journals, and financial statements."
         breadcrumbs={[{ label: 'Finance' }, { label: 'Accounting & Ledgers' }]}
         primaryAction={
-          <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setNewJournalMode(true)}>
-            New Journal Entry
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" icon={<Plus className="w-4 h-4" />} onClick={() => setShowExpenseDrawer(true)}>
+              Record Expense
+            </Button>
+            <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setNewJournalMode(true)}>
+              New Journal Entry
+            </Button>
+          </div>
         }
       />
 
@@ -300,7 +370,25 @@ export function AccountingPage() {
         ]}
       />
 
-      {tab === 'ledgers' || tab === 'trial' ? (
+      {tab === 'expenses' ? (
+        <DataTable
+          data={expenses}
+          columns={expenseCols}
+          getRowId={(r, i) => r.id || String(i)}
+          isLoading={loadingExp}
+          error={expErr}
+          onRetry={refetchExp}
+          exportFilename="solecontrol-expenses"
+          emptyIcon={<BookOpen className="w-6 h-6" />}
+          emptyTitle="No store expenses recorded yet"
+          emptyDescription="Track rent, electricity, packaging, staff welfare, and transport expenses with automatic ledger posting."
+          emptyAction={
+            <Button variant="primary" onClick={() => setShowExpenseDrawer(true)}>
+              Record First Expense
+            </Button>
+          }
+        />
+      ) : tab === 'ledgers' || tab === 'trial' ? (
         <DataTable
           data={accounts}
           columns={accountCols}
@@ -327,6 +415,67 @@ export function AccountingPage() {
           emptyDescription="Automated entries are posted on every purchase and sale, or you can create a manual journal."
         />
       )}
+
+      <Drawer
+        open={showExpenseDrawer}
+        onClose={() => setShowExpenseDrawer(false)}
+        title="Record Operating Expense"
+        subtitle="Automatically posts a balanced debit/credit journal entry"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowExpenseDrawer(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={createExpenseMutation.isPending}
+              onClick={() => {
+                if (!expDescription.trim() || expAmount <= 0) {
+                  toast.error('Description and a positive amount are required')
+                  return
+                }
+                createExpenseMutation.mutate()
+              }}
+            >
+              Save Expense
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-sm">
+          <FormField label="Expense category" required>
+            <select value={expCategory} onChange={(e) => setExpCategory(e.target.value)} className={inputBaseClass}>
+              <option value="Rent & Utilities">Rent & Utilities</option>
+              <option value="Staff Salary & Welfare">Staff Salary & Welfare</option>
+              <option value="Transport & Freight">Transport & Freight</option>
+              <option value="Packaging & Carry Bags">Packaging & Carry Bags</option>
+              <option value="Store Maintenance">Store Maintenance</option>
+              <option value="Marketing & Offers">Marketing & Offers</option>
+              <option value="Miscellaneous">Miscellaneous</option>
+            </select>
+          </FormField>
+          <FormField label="Description" required>
+            <input
+              type="text"
+              value={expDescription}
+              onChange={(e) => setExpDescription(e.target.value)}
+              placeholder="e.g. Monthly showroom electricity bill"
+              className={inputBaseClass}
+            />
+          </FormField>
+          <FormField label="Amount (INR)" required>
+            <MoneyInput value={expAmount} onChange={setExpAmount} />
+          </FormField>
+          <FormField label="Payment mode">
+            <select value={expMode} onChange={(e) => setExpMode(e.target.value)} className={inputBaseClass}>
+              <option value="CASH">Cash (1000)</option>
+              <option value="BANK">Bank Transfer (1010)</option>
+              <option value="UPI">UPI / QR (1010)</option>
+            </select>
+          </FormField>
+          <FormField label="Expense date">
+            <DatePicker value={expDate} onChange={setExpDate} />
+          </FormField>
+        </div>
+      </Drawer>
     </div>
   )
 }

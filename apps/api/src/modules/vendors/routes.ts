@@ -8,12 +8,19 @@ import { AppError } from '../../middleware/errorHandler.js';
 export const vendorRoutes = Router();
 vendorRoutes.use(authenticate);
 
+const phoneSchema = z
+  .string()
+  .refine(
+    (v) => !v.trim() || (!/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15),
+    'Phone number must contain 10–15 digits and no letters'
+  );
+
 const VendorSchema = z.object({
-  name: z.string().min(2),
+  name: z.string().min(2, 'Vendor name must be at least 2 characters'),
   code: z.string().nullable().optional(),
   contactPerson: z.string().nullable().optional(),
-  phone: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
+  phone: phoneSchema.nullable().optional(),
+  email: z.string().email('Invalid email').or(z.literal('')).nullable().optional(),
   address: z.string().nullable().optional(),
   gstin: z.string().nullable().optional(),
   pan: z.string().nullable().optional(),
