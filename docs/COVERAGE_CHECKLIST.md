@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- |
 | `/login` & `/retail/login` | Unified + Retail Login Alias + Role-Aware Redirect (`getPortalHome`) | Implemented | Build verified |
 | `SUPER_ADMIN` | **Super Admin Portal** (`/dashboard`) + Top-bar Portal Switcher | Implemented & RBAC Enforced | Isolated PGlite E2E passed |
-| `ADMINISTRATOR` | **Administrator Portal** (`/admin/dashboard`) + Dedicated Admin Nav | Implemented (`AdminPortalDashboardPage.tsx`) | Build verified |
-| `MANAGEMENT` | **Management Portal** (`/management`) + Dedicated Executive Nav | Implemented (`ManagementPortalDashboardPage.tsx`) | Build verified |
+| `ADMINISTRATOR` | **Administrator Portal** (`/admin/dashboard`) + Dedicated Admin Nav | Implemented (`AdminPortalDashboardPage.tsx`) | Isolated PGlite E2E passed |
+| `MANAGEMENT` | **Management Portal** (`/management`) + Dedicated Executive Nav | Implemented (`ManagementPortalDashboardPage.tsx`) | Isolated PGlite E2E passed |
 | `SALES_EXECUTIVE` | **Sales Executive Portal** (`/sales/home`) + Dedicated Counter Nav | Implemented (`SalesPortalHomePage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
 | `ACCOUNTS_USER` | **Accounts Portal** (`/accounts/dashboard`) + Dedicated Finance Nav | Implemented (`AccountsPortalDashboardPage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
 | `INVENTORY_USER` | **Inventory Portal** (`/inventory/dashboard`) + Dedicated Warehouse Nav | Implemented (`InventoryPortalDashboardPage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
@@ -24,13 +24,13 @@
 | Module | Core Capabilities in SoleControl | Backend + DB | Frontend UI | Status / Pending Confirmation |
 | :--- | :--- | :--- | :--- | :--- |
 | **Dashboard** | Period KPIs, sales trend, category mix, rule-based insights, role-adaptive portal header | Real SQL/Prisma | `DashboardPage.tsx` | Confirm reference KPI cards vs `demo.fortyv.in` |
-| **POS Billing** | Barcode/SKU scan, size picker, cart, offers, **DB-persisted hold bills** (`/sales/holds`), split payment, **DB-persisted EOD cash close** (`/sales/eod-close`), print | `sales/routes.ts` | `PosBillingPage.tsx` | Isolated PGlite E2E passed |
-| **Sales, Returns & Exchanges** | Invoice list, enriched `GET /sales/:id`, partial/full returns with qty validation, **Size/Colour Exchange** with stock lock & price-diff journal, void invoice | `sales/routes.ts` | `SalesPage.tsx` | Isolated PGlite E2E passed |
+| **POS Billing & Mobile Scan** | Barcode/SKU scan, **Mobile Camera Scan** (`/sales/scan` + `GET /sales/scan/:code` with manual fallback), size picker, cart, offers, **DB-persisted hold bills** (`/sales/holds`), split payment, **DB-persisted EOD cash close** (`/sales/eod-close`), print | `sales/routes.ts` | `PosBillingPage.tsx`, `SalesScanPage.tsx` | Isolated PGlite E2E passed |
+| **Sales, Returns, Exchanges & Approvals** | Invoice list, enriched `GET /sales/:id`, partial/full returns with qty validation, **Size/Colour Exchange** with stock lock & price-diff journal, **Discount & Override Approval Queue** (`/sales/approvals` & `/approvals`), void invoice | `sales/routes.ts` | `SalesPage.tsx`, `ApprovalsPage.tsx` | Isolated PGlite E2E passed |
 | **Customers & Follow-ups** | CRUD, strict phone/email/duplicate validation, purchase history (`GET /:id/history`), **Credit Collection** (`POST /:id/collect-payment`), **Follow-ups & Reminders** (`/sales/follow-ups`) | `customers/routes.ts` | `CustomersPage.tsx`, `FollowUpsPage.tsx` | Isolated PGlite E2E passed |
-| **Cheques & Clearing** | Received/Issued cheques register, deposit/clear/bounce status workflow with bounce-reason validation | `accounting/routes.ts` | `ChequesPage.tsx` (`/accounts/cheques`) | Isolated PGlite E2E passed |
+| **Cheques & Payment Allocation** | Received/Issued cheques register, deposit/clear/bounce workflow with bounce-reason validation, **Payment & Cheque Allocation** (`/accounts/payments/allocate`) | `accounting/routes.ts` | `ChequesPage.tsx` (`/accounts/cheques`), `PaymentAllocationPage.tsx` | Isolated PGlite E2E passed |
 | **Offers & Discounts** | Promo rules (`scopeId`, `validUntil`), active toggles, **Bill Offer Simulator** (`POST /offers/simulate`) | `offers/routes.ts` | `OffersPage.tsx` | Isolated PGlite E2E passed |
 | **Master Data** | Brands, Categories, Articles, Sizes, Colours, Variants (SKU/barcode/MRP/cost) | `masters/routes.ts` | `MastersPage.tsx`, `ArticleNewPage.tsx` | Phase 5.7 verified |
-| **Purchases** | Drafts, split bill view, Size × Colour matrix, landed cost allocation, finalize, inward, returns | `purchases/routes.ts` | `PurchasesPage.tsx`, `PurchaseNewPage.tsx` | Phase 5.3 / 5.7 verified |
+| **Purchases & Class A/B** | Drafts, split bill view, Size × Colour matrix, landed cost allocation, finalize, inward, returns, **Class A/B Reclassification** (`/accounts/classification`) | `purchases/routes.ts` | `PurchasesPage.tsx`, `PurchaseNewPage.tsx`, `PurchaseClassificationPage.tsx` | Isolated PGlite E2E passed |
 | **Vendors** | CRUD, strict phone/email validation, payables balance, **Vendor Payment Posting** (`POST /accounting/payments` + balanced journal) | `vendors/routes.ts`, `accounting/routes.ts` | `VendorsPage.tsx` | Isolated PGlite E2E passed |
 | **Inventory & Adjustments** | Stock balances, movement ledger, adjustments, stock audits | `inventory/routes.ts` | `InventoryPage.tsx` | Phase 5.2 / 5.7 verified |
 | **Locations & Store Map** | Floor → Department → Rack → Shelf → Position tree, bulk generate, activation | `locations/routes.ts` | `LocationsPage.tsx` | Phase 5.2 / 5.7 verified |

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authenticate, AuthRequest } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
+import { getPGlite, withTransaction } from '../../lib/db.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
 
@@ -435,6 +436,60 @@ purchaseRoutes.get('/stock/check', requirePermission('inventory.view'), async (r
       }
     }
     return res.json({ data: { consistent: issues.length === 0, issues } });
+  } catch (err) { next(err); }
+});
+
+// Class A / Class B Purchase Classification Register
+purchaseRoutes.get('/classification/list', requirePermission('purchases.view'), async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const db = getPGlite();
+    const r = await db.query(
+      `SELECT p.id, p.document_number, p.bill_number, p.bill_date, p.class, p.tax_amount, p.total_amount, p.status, v.name as vendor_name
+       FROM "purchases" p
+       LEFT JOIN "vendors" v ON v.id = p.vendor_id
+       ORDER BY p.bill_date DESC, p.created_at DESC LIMIT 300`
+    );
+    return res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
+purchaseRoutes.post('/:id/reclassify', requirePermission('purchases.approve'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { purchaseClass, reason } = req.body as { purchaseClass: string; reason?: string };
+    const nextClass = String(purchaseClass || '').toUpperCase();
+    if (!['CLASS_A', 'CLASS_B'].includes(nextClass)) {
+      throw new AppError("purchaseClass must be 'CLASS_A' or 'CLASS_B'", 400, 'VALIDATION_ERROR');
+    }
+    if (!reason?.trim()) {
+      throw new AppError('Reason is required for Class A/B reclassification', 400, 'VALIDATION_ERROR');
+    }
+    const existing = await prisma.purchase.findUnique({ where: { id: req.params.id } }) as any;
+    if (!existing) throw new AppError('Purchase not found', 404, 'NOT_FOUND');
+
+    const updated = await withTransaction(async (tx) => {
+      await tx.query(`UPDATE "purchases" SET class = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [
+        nextClass,
+        req.params.id,
+      ]);
+      await tx.query(
+        `UPDATE "gst_transactions" SET purchase_class = $1 WHERE reference_id = $2 AND reference_type = 'PURCHASE'`,
+        [nextClass, req.params.id]
+      );
+      await tx.query(
+        `INSERT INTO "audit_logs" ("id","entity","entity_id","action","user_id","before_state","after_state","created_at")
+         VALUES ($1,'Purchase',$2,'RECLASSIFY',$3,$4::jsonb,$5::jsonb,CURRENT_TIMESTAMP)`,
+        [
+          randomUUID(),
+          req.params.id,
+          req.user!.id,
+          JSON.stringify({ class: existing.class }),
+          JSON.stringify({ class: nextClass, reason: reason.trim() }),
+        ]
+      );
+      const r = await tx.query(`SELECT * FROM "purchases" WHERE id = $1`, [req.params.id]);
+      return r.rows[0];
+    });
+    return res.json({ data: updated });
   } catch (err) { next(err); }
 });
 

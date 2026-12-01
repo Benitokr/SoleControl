@@ -69,7 +69,9 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         items: [
           { to: '/sales/home', label: 'Retail Home', iconKey: 'dashboard', permission: 'sales.view' },
           { to: '/sales/pos', label: 'POS Billing', iconKey: 'pos', permission: 'sales.create' },
+          { to: '/sales/scan', label: 'Mobile Barcode Scan', iconKey: 'barcodes', permission: 'sales.view' },
           { to: '/sales', label: 'Sales & Exchanges', iconKey: 'sales', permission: 'sales.view' },
+          { to: '/sales/approvals', label: 'Override Approvals', iconKey: 'roles', permission: 'sales.view' },
         ],
       },
       {
@@ -135,6 +137,8 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         items: [
           { to: '/accounting', label: 'Ledgers, Expenses & P&L', iconKey: 'accounting', permission: 'accounting.view' },
           { to: '/accounts/cheques', label: 'Cheques & Clearing', iconKey: 'cheques', permission: 'accounting.view' },
+          { to: '/accounts/payments/allocate', label: 'Payment Allocation', iconKey: 'accounting', permission: 'accounting.view' },
+          { to: '/accounts/classification', label: 'Purchase Class A/B', iconKey: 'purchases', permission: 'purchases.view' },
           { to: '/vendors', label: 'Vendor Payables', iconKey: 'vendors', permission: 'vendors.view' },
           { to: '/bank-gst', label: 'Bank & GST', iconKey: 'bank', permission: 'bank_gst.view' },
           { to: '/capital', label: 'Capital & Withdrawals', iconKey: 'capital', permission: 'capital.view' },
@@ -167,6 +171,7 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         label: 'Operations Review',
         items: [
           { to: '/sales', label: 'Sales Performance', iconKey: 'sales', permission: 'sales.view' },
+          { to: '/approvals', label: 'Override Approvals', iconKey: 'roles', permission: 'sales.view' },
           { to: '/ageing', label: 'Ageing & Clearance', iconKey: 'ageing', permission: 'ageing.view' },
           { to: '/accounting', label: 'Financial Statements', iconKey: 'accounting', permission: 'accounting.view' },
           { to: '/reports', label: 'Reports & Exports', iconKey: 'reports', permission: 'reports.view' },

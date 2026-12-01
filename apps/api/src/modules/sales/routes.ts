@@ -62,8 +62,37 @@ saleRoutes.get('/', requirePermission('sales.view'), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+async function ensurePosTables() {
+  const pglite = getPGlite();
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "pos_hold_bills" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT,
+      "label" TEXT,
+      "customer_id" TEXT,
+      "items" JSONB NOT NULL,
+      "actor_id" TEXT,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "eod_cash_closes" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT,
+      "bills_count" INTEGER NOT NULL DEFAULT 0,
+      "expected_cash" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "actual_cash" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "variance" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "notes" TEXT,
+      "actor_id" TEXT,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
 saleRoutes.get('/holds', requirePermission('sales.view'), async (req, res, next) => {
   try {
+    await ensurePosTables();
     const pglite = getPGlite();
     const r = await pglite.query(`SELECT * FROM "pos_hold_bills" ORDER BY created_at DESC LIMIT 25`);
     res.json({ data: r.rows });
@@ -72,6 +101,7 @@ saleRoutes.get('/holds', requirePermission('sales.view'), async (req, res, next)
 
 saleRoutes.post('/holds', requirePermission('sales.create'), async (req, res, next) => {
   try {
+    await ensurePosTables();
     const { label, customerId, items } = req.body as { label?: string; customerId?: string; items: any[] };
     if (!Array.isArray(items) || items.length === 0) throw new AppError('Hold bill items are required', 400, 'VALIDATION_ERROR');
     const pglite = getPGlite();
@@ -86,6 +116,7 @@ saleRoutes.post('/holds', requirePermission('sales.create'), async (req, res, ne
 
 saleRoutes.delete('/holds/:id', requirePermission('sales.create'), async (req, res, next) => {
   try {
+    await ensurePosTables();
     const pglite = getPGlite();
     await pglite.query(`DELETE FROM "pos_hold_bills" WHERE id = $1`, [req.params.id]);
     res.json({ data: { deleted: true } });
@@ -94,6 +125,7 @@ saleRoutes.delete('/holds/:id', requirePermission('sales.create'), async (req, r
 
 saleRoutes.post('/eod-close', requirePermission('sales.create'), async (req, res, next) => {
   try {
+    await ensurePosTables();
     const { actualCash, notes } = req.body as { actualCash: number; notes?: string };
     const pglite = getPGlite();
     const statsRes = await pglite.query(
@@ -651,6 +683,109 @@ saleRoutes.post('/:id/void', requirePermission('sales.approve'), async (req, res
 
     await prisma.sale.update({ where: { id: req.params.id }, data: { status: 'VOIDED', voidedAt: new Date(), voidedBy: req.user!.id, voidReason: reason } });
     res.json({ data: { voided: true } });
+  } catch (err) { next(err); }
+});
+
+// Sales Executive Mobile Scan Lookup (barcode or SKU + rack location)
+saleRoutes.get('/scan/:code', requirePermission('sales.view'), async (req, res, next) => {
+  try {
+    const code = decodeURIComponent(req.params.code || '').trim();
+    if (!code) throw new AppError('Barcode or SKU is required', 400, 'VALIDATION_ERROR');
+    const pglite = getPGlite();
+    const vRes = await pglite.query(
+      `SELECT pv.id, pv.sku, pv.barcode, pv.mrp, pv.selling_price, a.name as article_name, s.name as size_label, c.name as colour_name
+       FROM "product_variants" pv
+       LEFT JOIN "articles" a ON a.id = pv.article_id
+       LEFT JOIN "sizes" s ON s.id = pv.size_id
+       LEFT JOIN "colours" c ON c.id = pv.colour_id
+       WHERE LOWER(pv.barcode) = LOWER($1) OR LOWER(pv.sku) = LOWER($1)
+       LIMIT 1`,
+      [code]
+    );
+    if (!vRes.rows.length) throw new AppError(`No footwear variant matched '${code}'`, 404, 'NOT_FOUND');
+    const variant = vRes.rows[0] as any;
+    const stockRes = await pglite.query(
+      `SELECT sb.quantity, l.name as location_name, l.code as location_code, l.type as location_type
+       FROM "stock_balances" sb
+       LEFT JOIN "locations" l ON l.id = sb.location_id
+       WHERE sb.variant_id = $1 AND sb.quantity > 0
+       ORDER BY sb.quantity DESC`,
+      [variant.id]
+    );
+    const totalQty = (stockRes.rows as any[]).reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    res.json({ data: { variant, totalQty, locations: stockRes.rows } });
+  } catch (err) { next(err); }
+});
+
+async function ensureApprovalsTable() {
+  const pglite = getPGlite();
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "approval_requests" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT NOT NULL,
+      "type" TEXT NOT NULL,
+      "reference_id" TEXT,
+      "requested_value" TEXT NOT NULL,
+      "reason" TEXT NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'PENDING',
+      "requested_by" TEXT,
+      "requested_by_name" TEXT,
+      "reviewed_by" TEXT,
+      "review_notes" TEXT,
+      "reviewed_at" TIMESTAMPTZ,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+saleRoutes.get('/approvals/list', requirePermission('sales.view'), async (_req, res, next) => {
+  try {
+    await ensureApprovalsTable();
+    const pglite = getPGlite();
+    const r = await pglite.query(`SELECT * FROM "approval_requests" ORDER BY created_at DESC LIMIT 200`);
+    res.json({ data: r.rows });
+  } catch (err) { next(err); }
+});
+
+saleRoutes.post('/approvals', requirePermission('sales.create'), async (req, res, next) => {
+  try {
+    await ensureApprovalsTable();
+    const { type, referenceId, requestedValue, reason } = req.body as {
+      type: string;
+      referenceId?: string;
+      requestedValue: string;
+      reason: string;
+    };
+    if (!type?.trim() || !requestedValue?.trim() || !reason?.trim()) {
+      throw new AppError('type, requestedValue, and reason are required', 400, 'VALIDATION_ERROR');
+    }
+    const pglite = getPGlite();
+    const id = randomUUID();
+    const storeId = req.user!.storeId || 'default';
+    const r = await pglite.query(
+      `INSERT INTO "approval_requests" ("id","store_id","type","reference_id","requested_value","reason","status","requested_by","requested_by_name")
+       VALUES ($1,$2,$3,$4,$5,$6,'PENDING',$7,$8) RETURNING *`,
+      [id, storeId, type.trim().toUpperCase(), referenceId || null, requestedValue.trim(), reason.trim(), req.user!.id, req.user!.name || req.user!.email]
+    );
+    res.status(201).json({ data: r.rows[0] });
+  } catch (err) { next(err); }
+});
+
+saleRoutes.post('/approvals/:id/review', requirePermission('sales.approve'), async (req, res, next) => {
+  try {
+    await ensureApprovalsTable();
+    const { status, reviewNotes } = req.body as { status: string; reviewNotes?: string };
+    const nextStatus = String(status || '').toUpperCase();
+    if (!['APPROVED', 'REJECTED'].includes(nextStatus)) {
+      throw new AppError("status must be 'APPROVED' or 'REJECTED'", 400, 'VALIDATION_ERROR');
+    }
+    const pglite = getPGlite();
+    const r = await pglite.query(
+      `UPDATE "approval_requests" SET status = $1, reviewed_by = $2, review_notes = $3, reviewed_at = CURRENT_TIMESTAMP WHERE id = $4 RETURNING *`,
+      [nextStatus, req.user!.id, reviewNotes?.trim() || null, req.params.id]
+    );
+    if (!r.rows.length) throw new AppError('Approval request not found', 404, 'NOT_FOUND');
+    res.json({ data: r.rows[0] });
   } catch (err) { next(err); }
 });
 

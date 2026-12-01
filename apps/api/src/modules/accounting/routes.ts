@@ -486,3 +486,65 @@ accountingRoutes.post('/cheques/:id/status', requirePermission('accounting.edit'
   } catch (err) { next(err); }
 });
 
+async function ensureAllocationsTable() {
+  const pglite = getPGlite();
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "payment_allocations" (
+      "id" TEXT PRIMARY KEY,
+      "receipt_id" TEXT NOT NULL,
+      "target_type" TEXT NOT NULL,
+      "target_id" TEXT NOT NULL,
+      "amount" NUMERIC(14,2) NOT NULL,
+      "notes" TEXT,
+      "allocated_by" TEXT,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+accountingRoutes.get('/allocations', requirePermission('accounting.view'), async (_req, res, next) => {
+  try {
+    await ensureAllocationsTable();
+    const pglite = getPGlite();
+    const [receiptsRes, purchasesRes, allocRes] = await Promise.all([
+      pglite.query(`SELECT pr.*, COALESCE((SELECT SUM(pa.amount) FROM "payment_allocations" pa WHERE pa.receipt_id = pr.id), 0) as allocated_amount FROM "payment_receipts" pr ORDER BY pr.created_at DESC LIMIT 100`),
+      pglite.query(`SELECT p.id, p.document_number, p.bill_number, p.total_amount, v.name as vendor_name FROM "purchases" p LEFT JOIN "vendors" v ON v.id = p.vendor_id ORDER BY p.created_at DESC LIMIT 100`),
+      pglite.query(`SELECT pa.*, pr.doc_number as receipt_doc, pr.mode FROM "payment_allocations" pa LEFT JOIN "payment_receipts" pr ON pr.id = pa.receipt_id ORDER BY pa.created_at DESC LIMIT 200`),
+    ]);
+    res.json({ data: { receipts: receiptsRes.rows, purchases: purchasesRes.rows, allocations: allocRes.rows } });
+  } catch (err) { next(err); }
+});
+
+accountingRoutes.post('/payments/allocate', requirePermission('accounting.create'), async (req, res, next) => {
+  try {
+    await ensureAllocationsTable();
+    const { receiptId, targetType, targetId, amount, notes } = req.body as {
+      receiptId: string;
+      targetType?: string;
+      targetId: string;
+      amount: number;
+      notes?: string;
+    };
+    const amt = Number(amount);
+    if (!receiptId || !targetId || !Number.isFinite(amt) || amt <= 0) {
+      throw new AppError('receiptId, targetId, and a positive amount are required', 400, 'VALIDATION_ERROR');
+    }
+    const pglite = getPGlite();
+    const recRes = await pglite.query(`SELECT id, amount FROM "payment_receipts" WHERE id = $1 LIMIT 1`, [receiptId]);
+    if (!recRes.rows.length) throw new AppError('Payment receipt not found', 404, 'NOT_FOUND');
+    const receiptTotal = Number((recRes.rows[0] as any).amount || 0);
+    const prevAllocRes = await pglite.query(`SELECT COALESCE(SUM(amount),0) as total FROM "payment_allocations" WHERE receipt_id = $1`, [receiptId]);
+    const alreadyAllocated = Number((prevAllocRes.rows[0] as any)?.total || 0);
+    if (alreadyAllocated + amt > receiptTotal + 0.01) {
+      throw new AppError(`Allocation exceeds unallocated receipt balance (${Math.max(0, receiptTotal - alreadyAllocated)})`, 400, 'VALIDATION_ERROR');
+    }
+    const id = randomUUID();
+    const r = await pglite.query(
+      `INSERT INTO "payment_allocations" ("id","receipt_id","target_type","target_id","amount","notes","allocated_by")
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [id, receiptId, (targetType || 'PURCHASE').toUpperCase(), targetId, amt, notes?.trim() || null, req.user!.id]
+    );
+    res.status(201).json({ data: r.rows[0] });
+  } catch (err) { next(err); }
+});
+
