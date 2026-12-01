@@ -196,7 +196,8 @@ export default function App() {
         <Route path="/login/inventory" element={<LoginPage portal="inventory" />} />
         <Route path="/login/accounts" element={<LoginPage portal="accounts" />} />
         <Route path="/retail/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/register" element={<RegisterPage mode="sales" />} />
+        <Route path="/register/super-admin" element={<RegisterPage mode="admin" />} />
         <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<RoleHomeRedirect />} />
           <Route path="dashboard" element={<RequireRole roles={['SUPER_ADMIN']}><Suspense fallback={<PageFallback />}><DashboardPage /></Suspense></RequireRole>} />

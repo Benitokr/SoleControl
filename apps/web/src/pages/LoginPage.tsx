@@ -291,6 +291,13 @@ export function LoginPage({ portal }: { portal?: PortalKey }) {
               Register as Sales Executive
             </Link>
           </div>
+        ) : activePortal.key === 'superadmin' ? (
+          <div className="pt-4 border-t border-slate-200/70 flex items-center justify-between text-xs text-[#6E6E73]">
+            <span>Need a new Super Admin?</span>
+            <Link to="/register/super-admin" className="font-medium text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1">
+              Register Super Admin
+            </Link>
+          </div>
         ) : (
           <p className="pt-4 border-t border-slate-200/70 text-[11px] text-[#6E6E73] text-center">
             Access and password resets for this portal are provisioned by your Super Admin.

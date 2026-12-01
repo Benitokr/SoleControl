@@ -19,6 +19,11 @@ export const RegisterSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
+export const RegisterAdminSchema = RegisterSchema.extend({
+  authorizerEmail: z.string().trim().toLowerCase().email('Enter authorizing Super Admin email').optional(),
+  authorizerPassword: z.string().min(1, 'Authorizing Super Admin password is required').optional(),
+});
+
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(8, 'New password must be at least 8 characters'),

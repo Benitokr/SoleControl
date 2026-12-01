@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import * as service from './service.js';
-import { LoginSchema, RegisterSchema, ChangePasswordSchema } from './schema.js';
+import { LoginSchema, RegisterSchema, RegisterAdminSchema, ChangePasswordSchema } from './schema.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { AuthRequest } from '../../middleware/auth.js';
 import { prisma } from '../../lib/prisma.js';
@@ -63,6 +63,117 @@ export async function registerHandler(req: Request, res: Response, next: NextFun
     const ua = req.headers['user-agent'];
     const result = await service.login(body.email, body.password, ip, ua);
 
+    res.cookie('refreshToken', result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/api/v1/auth',
+    });
+    res.cookie('sessionId', result.sessionId, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: '/api/v1/auth',
+    });
+
+    return res.status(201).json({
+      data: {
+        accessToken: result.accessToken,
+        user: result.user,
+      },
+    });
+  } catch (err) { next(err); }
+}
+
+export async function registerAdminHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const body = RegisterAdminSchema.parse(req.body);
+
+    const existing = await prisma.user.findUnique({ where: { email: body.email } });
+    if (existing) {
+      throw new AppError('An account with this email already exists.', 409, 'EMAIL_EXISTS');
+    }
+
+    const superAdminRole = await prisma.role.findFirst({ where: { code: 'SUPER_ADMIN' } });
+    if (!superAdminRole) {
+      throw new AppError('Super Admin role is not configured on the server.', 500, 'ROLE_CONFIG_ERROR');
+    }
+
+    const activeAdminCount = await prisma.user.count({
+      where: { roleId: superAdminRole.id, status: 'ACTIVE' },
+    });
+
+    let actorId: string | null = null;
+    if (activeAdminCount > 0) {
+      if (!body.authorizerEmail || !body.authorizerPassword) {
+        throw new AppError(
+          'Existing Super Admin credentials are required to authorize a new Super Admin account.',
+          403,
+          'ADMIN_AUTH_REQUIRED'
+        );
+      }
+      const authorizer = await prisma.user.findUnique({
+        where: { email: body.authorizerEmail },
+        include: { role: true },
+      });
+      if (
+        !authorizer ||
+        authorizer.status !== 'ACTIVE' ||
+        authorizer.role?.code !== 'SUPER_ADMIN' ||
+        !(await bcrypt.compare(body.authorizerPassword, authorizer.passwordHash))
+      ) {
+        throw new AppError(
+          'Invalid authorizing Super Admin email or password.',
+          403,
+          'ADMIN_AUTH_REQUIRED'
+        );
+      }
+      actorId = authorizer.id;
+    }
+
+    const passwordHash = await bcrypt.hash(body.password, 12);
+    const userId = randomUUID();
+
+    await prisma.user.create({
+      data: {
+        id: userId,
+        name: body.name,
+        email: body.email,
+        phone: body.phone,
+        passwordHash,
+        roleId: superAdminRole.id,
+        status: 'ACTIVE',
+      },
+    });
+
+    const store = await prisma.store.findFirst({ where: { isActive: true } });
+    if (store) {
+      try {
+        await prisma.userLocation.create({
+          data: {
+            id: randomUUID(),
+            userId,
+            storeId: store.id,
+          },
+        });
+      } catch {}
+    }
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          entity: 'User',
+          entityId: userId,
+          action: 'REGISTER_SUPER_ADMIN',
+          actorId: actorId || userId,
+          afterState: { name: body.name, email: body.email, roleCode: 'SUPER_ADMIN' },
+        },
+      });
+    } catch {}
+
+    const result = await service.login(body.email, body.password, req.ip, req.headers['user-agent']);
     res.cookie('refreshToken', result.refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',

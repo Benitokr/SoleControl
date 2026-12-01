@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticate } from '../../middleware/auth.js';
-import { loginHandler, registerHandler, refreshHandler, logoutHandler, meHandler, changePasswordHandler } from './controller.js';
+import { loginHandler, registerHandler, registerAdminHandler, refreshHandler, logoutHandler, meHandler, changePasswordHandler } from './controller.js';
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -14,6 +14,7 @@ const loginLimiter = rateLimit({
 export const authRoutes = Router();
 
 authRoutes.post('/register', registerHandler);
+authRoutes.post('/register-admin', loginLimiter, registerAdminHandler);
 authRoutes.post('/login', loginLimiter, loginHandler);
 authRoutes.post('/refresh', refreshHandler);
 authRoutes.post('/logout', authenticate, logoutHandler);

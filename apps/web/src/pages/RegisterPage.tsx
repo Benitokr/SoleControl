@@ -6,12 +6,15 @@ import { api } from '../lib/api'
 import { getPortalHome } from '../lib/portals'
 import { Button } from '../components/ui'
 
-export function RegisterPage() {
+export function RegisterPage({ mode = 'sales' }: { mode?: 'sales' | 'admin' }) {
+  const isAdminMode = mode === 'admin'
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [authorizerEmail, setAuthorizerEmail] = useState('')
+  const [authorizerPassword, setAuthorizerPassword] = useState('')
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -20,8 +23,10 @@ export function RegisterPage() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    document.title = 'Register Staff Account · SoleControl'
-  }, [])
+    document.title = isAdminMode
+      ? 'Register Super Admin · SoleControl'
+      : 'Register Sales Executive · SoleControl'
+  }, [isAdminMode])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -52,6 +57,10 @@ export function RegisterPage() {
       setError('Passwords do not match.')
       return
     }
+    if (isAdminMode && (!authorizerEmail.trim() || !authorizerPassword)) {
+      setError('Existing Super Admin credentials are required to authorize a new Super Admin.')
+      return
+    }
     if (!acceptedTerms) {
       setError('Please accept the store access policy to continue.')
       return
@@ -59,12 +68,23 @@ export function RegisterPage() {
 
     setLoading(true)
     try {
-      const res = await api.post('/auth/register', {
-        name: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-        password,
-      })
+      const endpoint = isAdminMode ? '/auth/register-admin' : '/auth/register'
+      const payload = isAdminMode
+        ? {
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            password,
+            authorizerEmail: authorizerEmail.trim().toLowerCase(),
+            authorizerPassword,
+          }
+        : {
+            name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone,
+            password,
+          }
+      const res = await api.post(endpoint, payload)
       const { accessToken, user } = res.data.data
       setAccessToken(accessToken)
       setUser(user)
@@ -94,11 +114,11 @@ export function RegisterPage() {
           </div>
         </div>
         <Link
-          to="/login/sales"
+          to={isAdminMode ? '/login/super-admin' : '/login/sales'}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/75 backdrop-blur-md border border-white/70 text-[#6E6E73] hover:text-[#1D1D1F] shadow-sm transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Sales Portal Sign In
+          {isAdminMode ? 'Super Admin Sign In' : 'Sales Portal Sign In'}
         </Link>
       </header>
 
@@ -107,32 +127,46 @@ export function RegisterPage() {
           <div className="space-y-4">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-white/10 text-indigo-200 border border-white/15">
               <UserPlus className="w-3 h-3" />
-              Sales Executive Onboarding
+              {isAdminMode ? 'Super Admin Onboarding' : 'Sales Executive Onboarding'}
             </span>
             <h1 className="text-2xl font-semibold tracking-tight leading-snug">
-              Join the Store Floor &amp; POS Workspace
+              {isAdminMode ? 'Provision a Super Admin Account' : 'Join the Store Floor & POS Workspace'}
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Self-registration creates a verified <strong className="text-white">Sales Executive</strong> account scoped strictly to store floor operations.
+              {isAdminMode ? (
+                <>
+                  Creates an authorized <strong className="text-white">Super Admin</strong> account with full system, user, and ERP control. Existing Super Admin credentials are required to approve registration.
+                </>
+              ) : (
+                <>
+                  Self-registration creates a verified <strong className="text-white">Sales Executive</strong> account scoped strictly to store floor operations.
+                </>
+              )}
             </p>
           </div>
 
           <div className="space-y-2.5 text-xs text-slate-200">
             <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-              <p className="font-semibold text-white">What you get</p>
+              <p className="font-semibold text-white">{isAdminMode ? 'Authorization Required' : 'What you get'}</p>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                Barcode scanner, size/colour stock lookup, rack finder, cart &amp; POS billing, and personal sales history.
+                {isAdminMode
+                  ? 'Every Super Admin registration is verified server-side against an active Super Admin and recorded in the audit log.'
+                  : 'Barcode scanner, size/colour stock lookup, rack finder, cart & POS billing, and personal sales history.'}
               </p>
             </div>
             <p className="text-[11px] text-slate-400">
-              Need Inventory, Accounts, Management, or Super Admin access? Ask your Super Admin to provision your role.
+              {isAdminMode
+                ? 'Need Inventory, Accounts, Management, or Sales staff accounts? Provision them inside Administration → Users.'
+                : 'Need Inventory, Accounts, Management, or Super Admin access? Ask your Super Admin to provision your role.'}
             </p>
           </div>
         </aside>
 
         <section className="lg:col-span-7 p-7 sm:p-8 space-y-5">
           <div>
-            <h2 className="text-xl font-semibold text-[#1D1D1F] tracking-tight">Create Sales Executive Account</h2>
+            <h2 className="text-xl font-semibold text-[#1D1D1F] tracking-tight">
+              {isAdminMode ? 'Create Super Admin Account' : 'Create Sales Executive Account'}
+            </h2>
             <p className="text-xs text-[#6E6E73] mt-1">
               Enter your store details to activate your POS &amp; floor lookup credentials.
             </p>
@@ -232,6 +266,40 @@ export function RegisterPage() {
               </div>
             </div>
 
+          {isAdminMode && (
+            <div className="p-3.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
+                Authorizing Super Admin
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="reg-auth-email" className="block text-xs font-medium text-[#1D1D1F] mb-1">Admin Email</label>
+                  <input
+                    id="reg-auth-email"
+                    type="email"
+                    required
+                    value={authorizerEmail}
+                    onChange={(e) => setAuthorizerEmail(e.target.value)}
+                    placeholder="superadmin@fortyv.local"
+                    className="w-full h-10 px-3.5 text-sm bg-white border border-slate-200/90 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="reg-auth-pass" className="block text-xs font-medium text-[#1D1D1F] mb-1">Admin Password</label>
+                  <input
+                    id="reg-auth-pass"
+                    type={showPwd ? 'text' : 'password'}
+                    required
+                    value={authorizerPassword}
+                    onChange={(e) => setAuthorizerPassword(e.target.value)}
+                    placeholder="Authorizer password"
+                    className="w-full h-10 px-3.5 text-sm bg-white border border-slate-200/90 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           <label className="flex items-start gap-2 text-xs text-[#6E6E73] pt-1 cursor-pointer">
             <input
               type="checkbox"
@@ -239,18 +307,18 @@ export function RegisterPage() {
               onChange={(e) => setAcceptedTerms(e.target.checked)}
               className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
-            <span>I acknowledge that all store transactions and POS bills are audited under my staff account.</span>
+            <span>I acknowledge that all store transactions and administrative actions are audited under my account.</span>
           </label>
 
           <Button type="submit" variant="primary" size="lg" loading={loading} icon={<UserPlus className="w-4 h-4" />} className="w-full justify-center">
-            Create Sales Executive Account
+            {isAdminMode ? 'Create Super Admin Account' : 'Create Sales Executive Account'}
           </Button>
           </form>
 
           <div className="pt-3 border-t border-slate-200/70 text-center text-xs text-[#6E6E73]">
-            Already have a Sales Executive account?{' '}
-            <Link to="/login/sales" className="font-medium text-indigo-600 hover:text-indigo-700">
-              Sign in to Sales Portal
+            {isAdminMode ? 'Already have a Super Admin account?' : 'Already have a Sales Executive account?'}{' '}
+            <Link to={isAdminMode ? '/login/super-admin' : '/login/sales'} className="font-medium text-indigo-600 hover:text-indigo-700">
+              {isAdminMode ? 'Sign in to Super Admin Portal' : 'Sign in to Sales Portal'}
             </Link>
           </div>
         </section>
