@@ -81,6 +81,181 @@ customerRoutes.get('/follow-ups/all', requirePermission('customers.view'), async
   } catch (err) { next(err); }
 });
 
+async function ensureReferralsTable() {
+  const pglite = getPGlite();
+  await pglite.query(`ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "loyalty_points" INTEGER NOT NULL DEFAULT 0`);
+  await pglite.query(`
+    CREATE TABLE IF NOT EXISTS "customer_referrals" (
+      "id" TEXT PRIMARY KEY,
+      "store_id" TEXT,
+      "referrer_customer_id" TEXT NOT NULL,
+      "referred_customer_id" TEXT,
+      "referred_name" TEXT NOT NULL,
+      "referred_phone" TEXT NOT NULL,
+      "referral_code" TEXT NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'PENDING',
+      "reward_points" INTEGER NOT NULL DEFAULT 0,
+      "reward_amount" NUMERIC(14,2) NOT NULL DEFAULT 0,
+      "notes" TEXT,
+      "created_by" TEXT,
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+customerRoutes.get('/referrals/list', requirePermission('customers.view'), async (req, res, next) => {
+  try {
+    await ensureReferralsTable();
+    const { status, search, fromDate, toDate } = req.query as Record<string, string>;
+    const pglite = getPGlite();
+    const conds: string[] = [];
+    const params: unknown[] = [];
+    let idx = 1;
+    if (status && status !== 'ALL') {
+      conds.push(`cr.status = $${idx++}`);
+      params.push(status.toUpperCase());
+    }
+    if (search?.trim()) {
+      conds.push(`(LOWER(cr.referred_name) LIKE $${idx} OR cr.referred_phone LIKE $${idx} OR LOWER(cr.referral_code) LIKE $${idx} OR LOWER(ref.name) LIKE $${idx})`);
+      params.push(`%${search.trim().toLowerCase()}%`);
+      idx++;
+    }
+    if (fromDate) {
+      conds.push(`DATE(cr.created_at) >= $${idx++}::date`);
+      params.push(fromDate);
+    }
+    if (toDate) {
+      conds.push(`DATE(cr.created_at) <= $${idx++}::date`);
+      params.push(toDate);
+    }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const r = await pglite.query(
+      `SELECT cr.*, ref.name as referrer_name, ref.phone as referrer_phone, rc.name as linked_customer_name
+       FROM "customer_referrals" cr
+       LEFT JOIN "customers" ref ON ref.id = cr.referrer_customer_id
+       LEFT JOIN "customers" rc ON rc.id = cr.referred_customer_id
+       ${where}
+       ORDER BY cr.created_at DESC LIMIT 300`,
+      params
+    );
+    const rows = r.rows as any[];
+    const meta = {
+      total: rows.length,
+      pending: rows.filter((x) => x.status === 'PENDING').length,
+      converted: rows.filter((x) => x.status === 'CONVERTED').length,
+      rewarded: rows.filter((x) => x.status === 'REWARDED').length,
+      totalRewardAmount: rows.reduce((s, x) => s + Number(x.reward_amount || 0), 0),
+    };
+    res.json({ data: rows, meta });
+  } catch (err) { next(err); }
+});
+
+customerRoutes.post('/referrals', requirePermission('customers.create'), async (req, res, next) => {
+  try {
+    await ensureReferralsTable();
+    const { referrerCustomerId, referredCustomerId, referredName, referredPhone, referralCode, rewardPoints, rewardAmount, notes } = req.body as {
+      referrerCustomerId: string;
+      referredCustomerId?: string;
+      referredName: string;
+      referredPhone: string;
+      referralCode?: string;
+      rewardPoints?: number;
+      rewardAmount?: number;
+      notes?: string;
+    };
+    if (!referrerCustomerId?.trim() || !referredName?.trim() || !referredPhone?.trim()) {
+      throw new AppError('referrerCustomerId, referredName, and referredPhone are required', 400, 'VALIDATION_ERROR');
+    }
+    if (!phoneSchema.safeParse(referredPhone).success) {
+      throw new AppError('Referred phone must contain 10–15 digits and no letters', 400, 'VALIDATION_ERROR');
+    }
+    if (referredCustomerId && referredCustomerId === referrerCustomerId) {
+      throw new AppError('Referrer and referred customer cannot be the same', 400, 'VALIDATION_ERROR');
+    }
+    const pglite = getPGlite();
+    const referrerRes = await pglite.query(`SELECT id, phone FROM "customers" WHERE id = $1`, [referrerCustomerId]);
+    if (!referrerRes.rows.length) throw new AppError('Referrer customer not found', 404, 'NOT_FOUND');
+    if ((referrerRes.rows[0] as any).phone && (referrerRes.rows[0] as any).phone === referredPhone.trim()) {
+      throw new AppError('Cannot refer the same phone number as the referrer', 400, 'VALIDATION_ERROR');
+    }
+    const dup = await pglite.query(
+      `SELECT id FROM "customer_referrals" WHERE referred_phone = $1 AND status IN ('PENDING','CONVERTED','REWARDED') LIMIT 1`,
+      [referredPhone.trim()]
+    );
+    if (dup.rows.length) {
+      throw new AppError(`An active referral already exists for phone ${referredPhone.trim()}`, 409, 'DUPLICATE_REFERRAL');
+    }
+    const storeRes = await pglite.query(`SELECT id FROM "stores" LIMIT 1`);
+    const storeId = req.user!.storeId || (storeRes.rows[0] as any)?.id || 'default';
+    const id = randomUUID();
+    const code = referralCode?.trim().toUpperCase() || `REF-${id.slice(0, 6).toUpperCase()}`;
+    const r = await pglite.query(
+      `INSERT INTO "customer_referrals" ("id","store_id","referrer_customer_id","referred_customer_id","referred_name","referred_phone","referral_code","status","reward_points","reward_amount","notes","created_by")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'PENDING',$8,$9,$10,$11) RETURNING *`,
+      [
+        id,
+        storeId,
+        referrerCustomerId,
+        referredCustomerId || null,
+        referredName.trim(),
+        referredPhone.trim(),
+        code,
+        Math.max(0, Math.round(Number(rewardPoints || 0))),
+        Math.max(0, Number(rewardAmount || 0)),
+        notes?.trim() || null,
+        req.user!.id,
+      ]
+    );
+    res.status(201).json({ data: r.rows[0] });
+  } catch (err) { next(err); }
+});
+
+customerRoutes.put('/referrals/:id', requirePermission('customers.edit'), async (req, res, next) => {
+  try {
+    await ensureReferralsTable();
+    const { status, referredCustomerId, rewardPoints, rewardAmount, notes } = req.body as {
+      status?: string;
+      referredCustomerId?: string;
+      rewardPoints?: number;
+      rewardAmount?: number;
+      notes?: string;
+    };
+    const nextStatus = status ? String(status).toUpperCase() : undefined;
+    if (nextStatus && !['PENDING', 'CONVERTED', 'REWARDED', 'EXPIRED'].includes(nextStatus)) {
+      throw new AppError('Invalid referral status', 400, 'VALIDATION_ERROR');
+    }
+    const updated = await withTransaction(async (tx) => {
+      const existingRes = await tx.query(`SELECT * FROM "customer_referrals" WHERE id = $1`, [req.params.id]);
+      if (!existingRes.rows.length) throw new AppError('Referral not found', 404, 'NOT_FOUND');
+      const existing = existingRes.rows[0] as any;
+      const finalStatus = nextStatus || existing.status;
+      const pts = rewardPoints !== undefined ? Math.max(0, Math.round(Number(rewardPoints))) : Number(existing.reward_points || 0);
+      const amt = rewardAmount !== undefined ? Math.max(0, Number(rewardAmount)) : Number(existing.reward_amount || 0);
+
+      const r = await tx.query(
+        `UPDATE "customer_referrals"
+         SET status = $1,
+             referred_customer_id = COALESCE($2, referred_customer_id),
+             reward_points = $3,
+             reward_amount = $4,
+             notes = COALESCE($5, notes),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $6 RETURNING *`,
+        [finalStatus, referredCustomerId || null, pts, amt, notes?.trim() || null, req.params.id]
+      );
+      if (existing.status !== 'REWARDED' && finalStatus === 'REWARDED' && pts > 0) {
+        await tx.query(
+          `UPDATE "customers" SET loyalty_points = COALESCE(loyalty_points, 0) + $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+          [pts, existing.referrer_customer_id]
+        );
+      }
+      return r.rows[0];
+    });
+    res.json({ data: updated });
+  } catch (err) { next(err); }
+});
+
 customerRoutes.get('/:id', requirePermission('customers.view'), async (req, res, next) => {
   try {
     const customer = await prisma.customer.findUnique({ where: { id: req.params.id } });

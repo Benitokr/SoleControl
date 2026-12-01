@@ -18,6 +18,11 @@ const PaymentAllocationPage = lazy(() => import('./pages/PaymentAllocationPage')
 const SalesScanPage = lazy(() => import('./pages/SalesScanPage').then((m) => ({ default: m.SalesScanPage })))
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
+const ReferralsPage = lazy(() => import('./pages/ReferralsPage').then((m) => ({ default: m.ReferralsPage })))
+const Gstr1Page = lazy(() => import('./pages/Gstr1Page').then((m) => ({ default: m.Gstr1Page })))
+const Gstr2Page = lazy(() => import('./pages/Gstr2Page').then((m) => ({ default: m.Gstr2Page })))
+const Gstr3bPage = lazy(() => import('./pages/Gstr3bPage').then((m) => ({ default: m.Gstr3bPage })))
+const EInvoicePage = lazy(() => import('./pages/EInvoicePage').then((m) => ({ default: m.EInvoicePage })))
 
 // Route-level code splitting for fast initial load
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
@@ -220,6 +225,16 @@ export default function App() {
           <Route path="accounts/expenses" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission>} />
           <Route path="accounts/bank" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission>} />
           <Route path="accounts/gst" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/gst/gstr-1" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><Gstr1Page /></Suspense></RequirePermission>} />
+          <Route path="gst/gstr-1" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><Gstr1Page /></Suspense></RequirePermission>} />
+          <Route path="accounts/gst/gstr-2" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><Gstr2Page /></Suspense></RequirePermission>} />
+          <Route path="gst/gstr-2" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><Gstr2Page /></Suspense></RequirePermission>} />
+          <Route path="accounts/gst/gstr-3b" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><Gstr3bPage /></Suspense></RequirePermission>} />
+          <Route path="gst/gstr-3b" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><Gstr3bPage /></Suspense></RequirePermission>} />
+          <Route path="accounts/gst/e-invoice" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><EInvoicePage /></Suspense></RequirePermission>} />
+          <Route path="gst/e-invoice" element={<RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><EInvoicePage /></Suspense></RequirePermission>} />
+          <Route path="referrals" element={<RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><ReferralsPage /></Suspense></RequirePermission>} />
+          <Route path="customers/referrals" element={<RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><ReferralsPage /></Suspense></RequirePermission>} />
           <Route path="accounts/capital" element={<RequirePermission permission="capital.view"><Suspense fallback={<PageFallback />}><CapitalPage /></Suspense></RequirePermission>} />
           <Route path="accounts/reports" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission>} />
           <Route path="inventory/stock" element={<RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPage /></Suspense></RequirePermission>} />
