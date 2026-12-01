@@ -52,7 +52,7 @@ export function InventoryPortalDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
+        <div className="bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 ring-1 ring-slate-200/60 shadow-[0_6px_28px_rgba(15,23,42,0.04)] p-5 space-y-3">
           <h2 className="text-sm font-semibold text-[#1D1D1F]">Warehouse Quick Actions</h2>
           <div className="grid grid-cols-2 gap-2.5">
             {[
@@ -78,7 +78,7 @@ export function InventoryPortalDashboardPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-2 bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
+        <div className="lg:col-span-2 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 ring-1 ring-slate-200/60 shadow-[0_6px_28px_rgba(15,23,42,0.04)] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#1D1D1F]">Low-Stock SKUs Requiring Replenishment</h2>
             <Button size="sm" variant="outline" onClick={() => navigate('/inventory')}>

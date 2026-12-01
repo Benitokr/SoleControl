@@ -40,7 +40,7 @@ export function ManagementPortalDashboardPage() {
         <StatCard label="Active insights" value={insights.length} icon={<ScrollText className="w-4 h-4" />} />
       </div>
 
-      <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
+      <div className="bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 ring-1 ring-slate-200/60 shadow-[0_6px_28px_rgba(15,23,42,0.04)] p-5 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[#1D1D1F]">Automated Store Insights</h2>
           <Button size="sm" variant="outline" onClick={() => navigate('/insights')}>

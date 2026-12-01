@@ -66,20 +66,31 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
         label: 'Counter',
         items: [
           { to: '/sales/home', label: 'Retail Home', iconKey: 'dashboard', permission: 'sales.view' },
-          { to: '/sales/pos', label: 'POS Billing', iconKey: 'pos', permission: 'sales.create' },
-          { to: '/sales/scan', label: 'Mobile Barcode Scan', iconKey: 'barcodes', permission: 'sales.view' },
-          { to: '/sales', label: 'Sales & Exchanges', iconKey: 'sales', permission: 'sales.view' },
-          { to: '/sales/approvals', label: 'Override Approvals', iconKey: 'roles', permission: 'sales.view' },
+          { to: '/sales/pos', label: 'POS / Billing', iconKey: 'pos', permission: 'sales.create' },
+          { to: '/sales/scan', label: 'Barcode Scanner', iconKey: 'barcodes', permission: 'sales.view' },
         ],
       },
       {
-        label: 'Store & Customers',
+        label: 'Products & Stock',
         items: [
-          { to: '/inventory', label: 'Stock Lookup', iconKey: 'inventory', permission: 'inventory.view' },
+          { to: '/inventory', label: 'Product Search & Stock', iconKey: 'inventory', permission: 'inventory.view' },
+          { to: '/locations', label: 'Product Location', iconKey: 'locations', permission: 'locations.view' },
+        ],
+      },
+      {
+        label: 'Sales & Customers',
+        items: [
+          { to: '/sales', label: 'Sales History & Exchanges', iconKey: 'sales', permission: 'sales.view' },
           { to: '/customers', label: 'Customers & Credit', iconKey: 'customers', permission: 'customers.view' },
-          { to: '/sales/follow-ups', label: 'Follow-ups & Reminders', iconKey: 'followups', permission: 'customers.view' },
-          { to: '/referrals', label: 'Customer Referrals', iconKey: 'offers', permission: 'customers.view' },
+        ],
+      },
+      {
+        label: 'Activity',
+        items: [
+          { to: '/sales/follow-ups', label: 'Follow-ups', iconKey: 'followups', permission: 'customers.view' },
+          { to: '/referrals', label: 'Referrals', iconKey: 'offers', permission: 'customers.view' },
           { to: '/offers', label: 'Offers & Discounts', iconKey: 'offers', permission: 'offers.view' },
+          { to: '/sales/approvals', label: 'Override Approvals', iconKey: 'roles', permission: 'sales.view' },
         ],
       },
     ],

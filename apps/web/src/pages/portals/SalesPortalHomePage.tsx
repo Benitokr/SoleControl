@@ -69,11 +69,11 @@ export function SalesPortalHomePage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-4">
+        <div className="lg:col-span-2 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 ring-1 ring-slate-200/60 shadow-[0_6px_28px_rgba(15,23,42,0.04)] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-[#1D1D1F]">Quick Size & Stock Lookup</h2>
-              <p className="text-xs text-[#6E6E73]">Scan barcode or type SKU / article name to check available pairs.</p>
+              <h2 className="text-sm font-semibold text-[#1D1D1F]">Quick Size &amp; Stock Lookup</h2>
+              <p className="text-xs text-[#6E6E73]">Scan barcode or type SKU / article name to check available pairs &amp; rack location.</p>
             </div>
             <Button size="sm" variant="outline" onClick={() => navigate('/inventory')}>
               Full Stock View
@@ -86,12 +86,12 @@ export function SalesPortalHomePage() {
               value={skuSearch}
               onChange={(e) => setSkuSearch(e.target.value)}
               placeholder="Search SKU, barcode, or footwear article…"
-              className={`${inputBaseClass} pl-9`}
+              className={`${inputBaseClass} pl-9 bg-white/90`}
             />
           </div>
           {skuSearch.trim() ? (
             matchingStock.length > 0 ? (
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+              <div className="divide-y divide-slate-100 border border-slate-200/80 bg-white/85 rounded-xl overflow-hidden">
                 {matchingStock.map((v: any, idx: number) => (
                   <div key={v.variant_id || v.id || idx} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
                     <div>
@@ -111,28 +111,33 @@ export function SalesPortalHomePage() {
               <p className="text-xs text-slate-500 py-2">No matching footwear variants found.</p>
             )
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
               {[
-                { label: 'POS Billing', to: '/sales/pos', icon: <ShoppingBag className="w-4 h-4" /> },
-                { label: 'Returns & Exchanges', to: '/sales', icon: <Receipt className="w-4 h-4" /> },
-                { label: 'Customers', to: '/customers', icon: <Users className="w-4 h-4" /> },
-                { label: 'Offers', to: '/offers', icon: <BadgePercent className="w-4 h-4" /> },
+                { label: 'POS / Billing', desc: 'Counter checkout & invoice', to: '/sales/pos', icon: <ShoppingBag className="w-4 h-4" /> },
+                { label: 'Barcode Scanner', desc: 'Scan product or rack tag', to: '/sales/scan', icon: <Search className="w-4 h-4" /> },
+                { label: 'Rack Locator', desc: 'Find shelf & position', to: '/locations', icon: <ArrowRight className="w-4 h-4" /> },
+                { label: 'Returns & Exchanges', desc: 'Process size swaps', to: '/sales', icon: <Receipt className="w-4 h-4" /> },
+                { label: 'Customers & Credit', desc: 'CRM & credit balances', to: '/customers', icon: <Users className="w-4 h-4" /> },
+                { label: 'Offers & Discounts', desc: 'Active store promos', to: '/offers', icon: <BadgePercent className="w-4 h-4" /> },
               ].map((q) => (
                 <button
                   key={q.to}
                   type="button"
                   onClick={() => navigate(q.to)}
-                  className="p-3 rounded-lg border border-[#E5E7EB] hover:border-[#4338CA] hover:bg-[#EEF2FF]/30 text-left space-y-1.5 transition-colors"
+                  className="p-3.5 rounded-xl bg-white/80 border border-slate-200/70 hover:border-indigo-400 hover:bg-white shadow-2xs text-left space-y-1 transition-all"
                 >
-                  <span className="text-[#4338CA]">{q.icon}</span>
-                  <p className="text-xs font-semibold text-[#1D1D1F]">{q.label}</p>
+                  <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    {q.icon}
+                  </div>
+                  <p className="text-xs font-semibold text-[#1D1D1F] pt-0.5">{q.label}</p>
+                  <p className="text-[11px] text-[#6E6E73]">{q.desc}</p>
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
+        <div className="bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 ring-1 ring-slate-200/60 shadow-[0_6px_28px_rgba(15,23,42,0.04)] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#1D1D1F]">Recent Counter Bills</h2>
             <button type="button" onClick={() => navigate('/sales')} className="text-xs font-medium text-[#4338CA] inline-flex items-center gap-1 hover:underline">

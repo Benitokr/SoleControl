@@ -394,7 +394,12 @@ export function AppShell() {
   }
 
   const renderSidebarContent = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-white/75 backdrop-blur-xl text-[#1D1D1F] border-r border-white/70 ring-1 ring-slate-200/50 select-none">
+    <div
+      className={cn(
+        'flex flex-col h-full bg-white/70 backdrop-blur-2xl text-[#1D1D1F] border border-white/85 ring-1 ring-slate-200/50 select-none shadow-[0_8px_32px_rgba(15,23,42,0.05)]',
+        !isMobile && 'lg:rounded-3xl overflow-hidden'
+      )}
+    >
       {/* Brand header — Clean Apple-inspired light sidebar */}
       <div className="h-14 px-3.5 flex items-center justify-between border-b border-slate-200/70 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -436,7 +441,10 @@ export function AppShell() {
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2.5 divide-y divide-slate-100" aria-label="Main navigation">
         {visibleGroups.map((group, gIdx) => {
           const isAlwaysOpen = group.id === 'overview'
-          const isOpen = isAlwaysOpen || Boolean(openGroups[group.id]) || (collapsed && !isMobile)
+          const isOpen =
+            isAlwaysOpen ||
+            (activePortal.id !== 'superadmin' ? openGroups[group.id] !== false : Boolean(openGroups[group.id])) ||
+            (collapsed && !isMobile)
           return (
             <div key={group.id} className={cn('space-y-0.5', gIdx > 0 && 'pt-2.5')}>
               {(!collapsed || isMobile) && !isAlwaysOpen && (
@@ -536,16 +544,16 @@ export function AppShell() {
   )
 
   return (
-    <div className="relative min-h-screen flex bg-[#F5F5F7] text-[#1D1D1F] pb-16 md:pb-0">
+    <div className="relative min-h-screen flex bg-gradient-to-br from-[#EDF3F9] via-[#F4F5FB] to-[#EBF3F7] text-[#1D1D1F] pb-16 md:pb-0">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden z-0">
         <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-indigo-200/25 blur-3xl" />
-        <div className="absolute bottom-0 right-1/5 w-[440px] h-[440px] rounded-full bg-sky-200/20 blur-3xl" />
+        <div className="absolute bottom-0 right-1/5 w-[440px] h-[440px] rounded-full bg-sky-200/25 blur-3xl" />
       </div>
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'relative z-20 hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-150',
-          collapsed ? 'w-[68px]' : 'w-[248px]'
+          'relative z-20 hidden lg:block shrink-0 sticky top-0 h-screen lg:p-3 transition-all duration-150',
+          collapsed ? 'w-[92px]' : 'w-[268px]'
         )}
       >
         {renderSidebarContent(false)}
@@ -573,7 +581,7 @@ export function AppShell() {
         )}
 
         {/* Top Bar */}
-        <header className="h-14 bg-white/75 backdrop-blur-xl border-b border-white/70 ring-1 ring-slate-200/50 sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="h-14 bg-white/70 backdrop-blur-2xl border border-white/85 ring-1 ring-slate-200/50 sticky top-0 lg:top-3 z-30 lg:mx-3 lg:mt-3 lg:rounded-2xl shadow-[0_6px_24px_rgba(15,23,42,0.04)] px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
