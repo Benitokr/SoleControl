@@ -394,7 +394,7 @@ export function AppShell() {
   }
 
   const renderSidebarContent = (isMobile = false) => (
-    <div className="flex flex-col h-full bg-white/95 backdrop-blur text-[#1D1D1F] border-r border-slate-200/80 select-none">
+    <div className="flex flex-col h-full bg-white/75 backdrop-blur-xl text-[#1D1D1F] border-r border-white/70 ring-1 ring-slate-200/50 select-none">
       {/* Brand header — Clean Apple-inspired light sidebar */}
       <div className="h-14 px-3.5 flex items-center justify-between border-b border-slate-200/70 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -536,11 +536,15 @@ export function AppShell() {
   )
 
   return (
-    <div className="min-h-screen flex bg-[#F5F5F7] text-[#1D1D1F] pb-16 md:pb-0">
+    <div className="relative min-h-screen flex bg-[#F5F5F7] text-[#1D1D1F] pb-16 md:pb-0">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+        <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-indigo-200/25 blur-3xl" />
+        <div className="absolute bottom-0 right-1/5 w-[440px] h-[440px] rounded-full bg-sky-200/20 blur-3xl" />
+      </div>
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-150',
+          'relative z-20 hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-150',
           collapsed ? 'w-[68px]' : 'w-[248px]'
         )}
       >
@@ -560,7 +564,7 @@ export function AppShell() {
       )}
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {!isOnline && (
           <div className="bg-red-600 text-white text-xs font-medium px-4 py-1.5 text-center flex items-center justify-center gap-2">
             <WifiOff className="w-3.5 h-3.5" />
@@ -569,7 +573,7 @@ export function AppShell() {
         )}
 
         {/* Top Bar */}
-        <header className="h-14 bg-white border-b border-[#E5E7EB] sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="h-14 bg-white/75 backdrop-blur-xl border-b border-white/70 ring-1 ring-slate-200/50 sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

@@ -246,12 +246,12 @@ export function SalesPage() {
 
       {activeTab === 'overview' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="bg-white/75 backdrop-blur-xl rounded-2xl border border-white/80 ring-1 ring-slate-200/60 shadow-[0_6px_24px_rgba(15,23,42,0.04)] p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900">Needs attention</h2>
             {returnedCount === 0 ? (
               <p className="text-sm text-slate-500">All recent invoices are settled cleanly.</p>
             ) : (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between text-sm">
+              <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between text-sm">
                 <span className="text-amber-900">{returnedCount} returned or cancelled invoices</span>
                 <Button size="sm" variant="outline" onClick={() => setSearchParams({})}>
                   Review
@@ -259,7 +259,7 @@ export function SalesPage() {
               </div>
             )}
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="bg-white/75 backdrop-blur-xl rounded-2xl border border-white/80 ring-1 ring-slate-200/60 shadow-[0_6px_24px_rgba(15,23,42,0.04)] p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Recent activity</h2>
               <button type="button" onClick={() => setSearchParams({})} className="text-xs font-medium text-indigo-700 hover:underline">

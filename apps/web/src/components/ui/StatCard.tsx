@@ -45,11 +45,11 @@ export function StatCard({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'w-full text-left bg-white rounded-2xl border p-4.5 shadow-xs transition-all',
+        'w-full text-left bg-white/75 backdrop-blur-xl rounded-2xl border p-4.5 shadow-[0_6px_24px_rgba(15,23,42,0.04)] transition-all',
         active
-          ? 'border-indigo-500 ring-2 ring-indigo-500/15'
-          : 'border-slate-200/80 hover:border-slate-300',
-        onClick && 'cursor-pointer hover:shadow-sm',
+          ? 'border-indigo-500 ring-2 ring-indigo-500/15 bg-white/90'
+          : 'border-white/80 ring-1 ring-slate-200/60 hover:bg-white/90 hover:ring-slate-300/80',
+        onClick && 'cursor-pointer hover:shadow-md',
         className
       )}
     >

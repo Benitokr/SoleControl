@@ -361,7 +361,7 @@ export function PosBillingPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* Integrated POS Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white/75 backdrop-blur-xl rounded-2xl border border-white/80 ring-1 ring-slate-200/60 px-4 py-3 shadow-[0_6px_24px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -413,7 +413,7 @@ export function PosBillingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Zone: Scan/Search + Catalogue */}
         <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-xs space-y-3">
+          <div className="bg-white/75 backdrop-blur-xl rounded-2xl border border-white/80 ring-1 ring-slate-200/60 p-3.5 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-3">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
