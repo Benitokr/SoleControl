@@ -16,6 +16,7 @@
 | `ACCOUNTS_USER` | **Accounts Portal** (`/accounts/dashboard`) + Dedicated Finance Nav | Implemented (`AccountsPortalDashboardPage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
 | `INVENTORY_USER` | **Inventory Portal** (`/inventory/dashboard`) + Dedicated Warehouse Nav | Implemented (`InventoryPortalDashboardPage.tsx`) & RBAC Enforced | Isolated PGlite E2E passed |
 | Route-Level Guards | `RequirePermission` + `AccessDeniedPage` + Filtered Quick Actions | Implemented | Build verified |
+| Self-Service Profile & Password | `/profile`, `/me`, `/change-password` + `POST /auth/change-password` | Implemented (`ProfilePage.tsx`) | Build & E2E verified |
 
 ---
 

@@ -670,6 +670,14 @@ export function AppShell() {
                     </div>
                     <button
                       type="button"
+                      onClick={() => { setShowUserMenu(false); navigate('/profile') }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-[#252B27] hover:bg-[#EBEAE3]/60 flex items-center gap-2"
+                    >
+                      <Users className="w-3.5 h-3.5 text-[#737A75]" />
+                      Profile &amp; password
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => { setShowUserMenu(false); setShowShortcuts(true) }}
                       className="w-full px-3.5 py-2 text-left text-xs text-[#252B27] hover:bg-[#EBEAE3]/60 flex items-center gap-2"
                     >

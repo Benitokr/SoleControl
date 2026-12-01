@@ -115,6 +115,7 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
           { to: '/transfers', label: 'Stock Transfers', iconKey: 'transfers', permission: 'stock_transfers.view' },
           { to: '/ageing', label: 'Ageing & Clearance', iconKey: 'ageing', permission: 'ageing.view' },
           { to: '/damage', label: 'Damaged Goods', iconKey: 'damage', permission: 'damaged_goods.view' },
+          { to: '/inventory/reports', label: 'Inventory Reports', iconKey: 'reports', permission: 'reports.view' },
         ],
       },
     ],

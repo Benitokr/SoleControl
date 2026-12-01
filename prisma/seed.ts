@@ -123,18 +123,18 @@ async function main() {
   const mgmtRolePerms = permissions.filter(p => p.action === 'view' || p.action === 'export' || p.action === 'approve').map(p => ({ roleId: managementRole.id, permissionId: p.id }));
   await prisma.rolePermission.createMany({ data: mgmtRolePerms, skipDuplicates: true });
 
-  // Sales Executive gets sales, customers, display, inventory view, barcode view
-  const salesAllowed = ['sales.', 'customers.', 'display_stock.', 'barcodes.view', 'inventory.view', 'dashboard.view'];
+  // Sales Executive gets sales, customers, offers, display, inventory view, barcode view
+  const salesAllowed = ['sales.', 'customers.', 'offers.view', 'display_stock.', 'barcodes.view', 'inventory.view', 'dashboard.view'];
   const salesRolePerms = permissions.filter(p => salesAllowed.some(prefix => p.key.startsWith(prefix))).map(p => ({ roleId: salesExecutiveRole.id, permissionId: p.id }));
   await prisma.rolePermission.createMany({ data: salesRolePerms, skipDuplicates: true });
 
-  // Accounts User gets finance, purchases, vendors, reports view
-  const accountsAllowed = ['accounting.', 'capital.', 'bank_gst.', 'purchases.', 'vendors.', 'reports.view', 'dashboard.view'];
+  // Accounts User gets finance, purchases, vendors, customers view, reports view/export
+  const accountsAllowed = ['accounting.', 'capital.', 'bank_gst.', 'purchases.', 'vendors.', 'customers.view', 'reports.view', 'reports.export', 'dashboard.view'];
   const accountsRolePerms = permissions.filter(p => accountsAllowed.some(prefix => p.key.startsWith(prefix))).map(p => ({ roleId: accountsUserRole.id, permissionId: p.id }));
   await prisma.rolePermission.createMany({ data: accountsRolePerms, skipDuplicates: true });
 
-  // Inventory User gets inventory, locations, display_stock, transfers, damaged, ageing
-  const inventoryAllowed = ['inventory.', 'locations.', 'display_stock.', 'stock_transfers.', 'damaged_goods.', 'ageing.', 'barcodes.', 'dashboard.view'];
+  // Inventory User gets inventory, purchases view, masters, locations, display_stock, transfers, damaged, ageing, barcodes, reports view
+  const inventoryAllowed = ['inventory.', 'purchases.view', 'masters.view', 'masters.create', 'locations.', 'display_stock.', 'stock_transfers.', 'damaged_goods.', 'ageing.', 'barcodes.', 'reports.view', 'dashboard.view'];
   const inventoryRolePerms = permissions.filter(p => inventoryAllowed.some(prefix => p.key.startsWith(prefix))).map(p => ({ roleId: inventoryUserRole.id, permissionId: p.id }));
   await prisma.rolePermission.createMany({ data: inventoryRolePerms, skipDuplicates: true });
 
