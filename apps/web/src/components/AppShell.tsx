@@ -10,7 +10,7 @@ import {
   Home, Keyboard, WifiOff, Plus,
 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { resolveActivePortal, PORTAL_CONFIGS } from '../lib/portals'
 import { cn } from '../lib/utils'
@@ -160,7 +160,8 @@ const ROUTE_META: Record<string, { title: string; group: string }> = {
 export function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { user, logout, hasPermission } = useAuthStore()
+  const queryClient = useQueryClient()
+  const { user, logout, setUser, hasPermission } = useAuthStore()
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sc-sidebar') === 'true')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -211,8 +212,28 @@ export function AppShell() {
     }
   }, [])
 
+  // Verify current session and sync authoritative role/permissions from server
+  useEffect(() => {
+    let active = true
+    api.get('/auth/me')
+      .then((res) => {
+        if (active && res.data?.data) {
+          setUser(res.data.data)
+        }
+      })
+      .catch((err) => {
+        if (active && err?.response?.status === 401) {
+          logout()
+          queryClient.clear()
+          navigate('/login', { replace: true })
+        }
+      })
+    return () => { active = false }
+  }, [])
+
   const { data: storesData } = useQuery({
     queryKey: ['stores'],
+    enabled: hasPermission('company.view'),
     queryFn: () =>
       api.get('/company/stores').then((r) =>
         (r.data?.data ?? []).map((st: any) => ({
@@ -366,7 +387,8 @@ export function AppShell() {
       // Proceed with local sign-out
     } finally {
       logout()
-      navigate('/login')
+      queryClient.clear()
+      navigate('/login', { replace: true })
     }
   }
 

@@ -9,11 +9,11 @@ import { prisma } from '../../lib/prisma.js';
 
 const PORTAL_ROLE_MAP: Record<string, string[]> = {
   superadmin: ['SUPER_ADMIN'],
-  admin: ['ADMINISTRATOR', 'SUPER_ADMIN'],
-  management: ['MANAGEMENT', 'SUPER_ADMIN'],
-  sales: ['SALES_EXECUTIVE', 'SUPER_ADMIN'],
-  inventory: ['INVENTORY_USER', 'SUPER_ADMIN'],
-  accounts: ['ACCOUNTS_USER', 'SUPER_ADMIN'],
+  admin: ['ADMINISTRATOR'],
+  management: ['MANAGEMENT'],
+  sales: ['SALES_EXECUTIVE'],
+  inventory: ['INVENTORY_USER'],
+  accounts: ['ACCOUNTS_USER'],
 };
 
 export async function registerHandler(req: Request, res: Response, next: NextFunction) {
@@ -97,8 +97,11 @@ export async function loginHandler(req: Request, res: Response, next: NextFuncti
     if (body.portal) {
       const allowed = PORTAL_ROLE_MAP[body.portal] || [];
       if (!allowed.includes(result.user.roleCode)) {
+        await service.logout(result.sessionId).catch(() => {});
+        res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+        res.clearCookie('sessionId', { path: '/api/v1/auth' });
         throw new AppError(
-          `Your role (${result.user.roleName}) is not authorized for the ${body.portal} portal. Please sign in through your assigned portal.`,
+          'Your account does not have access to this portal. Please select the correct portal or contact your administrator.',
           403,
           'PORTAL_MISMATCH'
         );

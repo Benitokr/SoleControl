@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, ShoppingBag, Boxes,
   BookOpen, BarChart3, Building2, Crown, UserPlus, Lock,
@@ -91,8 +92,9 @@ export function LoginPage({ portal }: { portal?: PortalKey }) {
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const { setUser, setAccessToken } = useAuthStore()
+  const { setUser, setAccessToken, logout } = useAuthStore()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   const activePortal = PORTAL_LIST.find((p) => p.key === portal)
 
@@ -178,6 +180,8 @@ export function LoginPage({ portal }: { portal?: PortalKey }) {
     }
     setLoading(true)
     setError('')
+    logout()
+    queryClient.clear()
 
     try {
       const res = await api.post('/auth/login', {
@@ -188,8 +192,9 @@ export function LoginPage({ portal }: { portal?: PortalKey }) {
       const { accessToken, user } = res.data.data
       setAccessToken(accessToken)
       setUser(user)
-      navigate(getPortalHome(user?.roleCode))
+      navigate(getPortalHome(user?.roleCode), { replace: true })
     } catch (err: any) {
+      logout()
       setError(err.response?.data?.error?.message || 'Sign in failed. Check your email and password.')
     } finally {
       setLoading(false)

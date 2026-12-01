@@ -5,7 +5,7 @@ import { loginHandler, registerHandler, refreshHandler, logoutHandler, meHandler
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: process.env.NODE_ENV === 'production' ? 20 : 200,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Please wait 15 minutes.' } },

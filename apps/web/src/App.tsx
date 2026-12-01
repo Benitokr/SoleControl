@@ -140,7 +140,16 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user)
-  if (!user) return <Navigate to="/login" replace />
+  const accessToken = useAuthStore((s) => s.accessToken)
+  if (!user || !accessToken) return <Navigate to="/login" replace />
+  return <>{children}</>
+}
+
+function RequireRole({ roles, children }: { roles: string[]; children: React.ReactNode }) {
+  const user = useAuthStore((s) => s.user)
+  if (!user || !roles.includes(String(user.roleCode || '').toUpperCase())) {
+    return <AccessDeniedPage />
+  }
   return <>{children}</>
 }
 
@@ -191,12 +200,12 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<RoleHomeRedirect />} />
-          <Route path="dashboard" element={<Suspense fallback={<PageFallback />}><DashboardPage /></Suspense>} />
-          <Route path="sales/home" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPortalHomePage /></Suspense></RequirePermission>} />
-          <Route path="inventory/dashboard" element={<RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPortalDashboardPage /></Suspense></RequirePermission>} />
-          <Route path="accounts/dashboard" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountsPortalDashboardPage /></Suspense></RequirePermission>} />
-          <Route path="management" element={<RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><ManagementPortalDashboardPage /></Suspense></RequirePermission>} />
-          <Route path="admin/dashboard" element={<RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><AdminPortalDashboardPage /></Suspense></RequirePermission>} />
+          <Route path="dashboard" element={<RequireRole roles={['SUPER_ADMIN']}><Suspense fallback={<PageFallback />}><DashboardPage /></Suspense></RequireRole>} />
+          <Route path="sales/home" element={<RequireRole roles={['SALES_EXECUTIVE', 'SUPER_ADMIN']}><RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPortalHomePage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="inventory/dashboard" element={<RequireRole roles={['INVENTORY_USER', 'SUPER_ADMIN']}><RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="accounts/dashboard" element={<RequireRole roles={['ACCOUNTS_USER', 'SUPER_ADMIN']}><RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountsPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="management" element={<RequireRole roles={['MANAGEMENT', 'SUPER_ADMIN']}><RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><ManagementPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/dashboard" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><AdminPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
           <Route path="users" element={<RequirePermission permission="users.view"><Suspense fallback={<PageFallback />}><UsersPage /></Suspense></RequirePermission>} />
           <Route path="roles" element={<RequirePermission permission="roles.view"><Suspense fallback={<PageFallback />}><RolesPage /></Suspense></RequirePermission>} />
           <Route path="company" element={<RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission>} />
