@@ -286,7 +286,7 @@ export function DataTable<T>({
       {/* Desktop/Tablet table */}
       <div className="hidden md:block overflow-x-auto max-h-[65vh]">
         <table className="w-full text-[13px] border-collapse">
-          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200">
+          <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur border-b border-slate-200/80">
             <tr>
               {selectable && (
                 <th className="w-10 px-3 py-2.5 text-left">
@@ -304,7 +304,7 @@ export function DataTable<T>({
                   key={col.id}
                   style={col.width ? { width: col.width } : undefined}
                   className={cn(
-                    'px-3.5 py-2.5 font-medium text-slate-600 whitespace-nowrap select-none',
+                    'px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap select-none',
                     col.align === 'right' ? 'text-right' : col.align === 'center' ? 'text-center' : 'text-left'
                   )}
                 >

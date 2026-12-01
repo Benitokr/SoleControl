@@ -1,4 +1,4 @@
-export type PortalId = 'superadmin' | 'admin' | 'management' | 'accounts' | 'inventory' | 'sales'
+export type PortalId = 'superadmin' | 'management' | 'accounts' | 'inventory' | 'sales'
 
 export interface PortalNavItem {
   to: string
@@ -30,9 +30,8 @@ export function getPortalHome(roleCode?: string): string {
     case 'ACCOUNTS_USER':
       return '/accounts/dashboard'
     case 'MANAGEMENT':
-      return '/management'
     case 'ADMINISTRATOR':
-      return '/admin/dashboard'
+      return '/management'
     case 'SUPER_ADMIN':
     default:
       return '/dashboard'
@@ -48,9 +47,8 @@ export function getPortalIdFromRole(roleCode?: string): PortalId {
     case 'ACCOUNTS_USER':
       return 'accounts'
     case 'MANAGEMENT':
-      return 'management'
     case 'ADMINISTRATOR':
-      return 'admin'
+      return 'management'
     default:
       return 'superadmin'
   }
@@ -192,41 +190,6 @@ export const PORTAL_CONFIGS: Record<PortalId, PortalConfig> = {
       },
     ],
   },
-  admin: {
-    id: 'admin',
-    name: 'Administrator Portal',
-    shortLabel: 'Admin Portal',
-    homePath: '/admin/dashboard',
-    subtitle: 'Store configuration, staff accounts, roles, master catalogue, and daily operations.',
-    groups: [
-      {
-        label: 'Overview',
-        items: [
-          { to: '/admin/dashboard', label: 'Admin Dashboard', iconKey: 'dashboard', permission: 'dashboard.view' },
-        ],
-      },
-      {
-        label: 'Setup & Access',
-        items: [
-          { to: '/company', label: 'Company & Stores', iconKey: 'company', permission: 'company.view' },
-          { to: '/users', label: 'Users', iconKey: 'users', permission: 'users.view' },
-          { to: '/roles', label: 'Roles & Permissions', iconKey: 'roles', permission: 'roles.view' },
-          { to: '/masters', label: 'Master Data', iconKey: 'masters', permission: 'masters.view' },
-        ],
-      },
-      {
-        label: 'Operations',
-        items: [
-          { to: '/purchases', label: 'Purchases', iconKey: 'purchases', permission: 'purchases.view' },
-          { to: '/inventory', label: 'Inventory', iconKey: 'inventory', permission: 'inventory.view' },
-          { to: '/sales', label: 'Sales & POS', iconKey: 'sales', permission: 'sales.view' },
-          { to: '/accounting', label: 'Accounting', iconKey: 'accounting', permission: 'accounting.view' },
-          { to: '/reports', label: 'Reports', iconKey: 'reports', permission: 'reports.view' },
-          { to: '/audit', label: 'Audit Logs', iconKey: 'audit', permission: 'audit.view' },
-        ],
-      },
-    ],
-  },
   superadmin: {
     id: 'superadmin',
     name: 'Super Admin Portal',
@@ -246,6 +209,5 @@ export function resolveActivePortal(roleCode?: string, pathname?: string): Porta
   if (pathname?.startsWith('/inventory/dashboard')) return PORTAL_CONFIGS.inventory
   if (pathname?.startsWith('/accounts/dashboard')) return PORTAL_CONFIGS.accounts
   if (pathname?.startsWith('/management')) return PORTAL_CONFIGS.management
-  if (pathname?.startsWith('/admin/dashboard')) return PORTAL_CONFIGS.admin
   return PORTAL_CONFIGS.superadmin
 }

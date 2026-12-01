@@ -297,6 +297,7 @@ export function AppShell() {
       company: <Building2 className="w-4 h-4" strokeWidth={1.6} />,
       users: <Users className="w-4 h-4" strokeWidth={1.6} />,
       roles: <ShieldCheck className="w-4 h-4" strokeWidth={1.6} />,
+      integrations: <Plug className="w-4 h-4" strokeWidth={1.6} />,
     }
     return map[key] || <LayoutDashboard className="w-4 h-4" strokeWidth={1.6} />
   }
@@ -594,7 +595,6 @@ export function AppShell() {
                   className="hidden lg:inline-flex h-7 px-2.5 rounded-full text-[11px] font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#6366F1]/40 focus:outline-none"
                 >
                   <option value="superadmin">Super Admin Portal</option>
-                  <option value="admin">Administrator Portal</option>
                   <option value="management">Management Portal</option>
                   <option value="sales">Sales Executive Portal</option>
                   <option value="inventory">Inventory Portal</option>

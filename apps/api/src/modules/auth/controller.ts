@@ -9,8 +9,7 @@ import { prisma } from '../../lib/prisma.js';
 
 const PORTAL_ROLE_MAP: Record<string, string[]> = {
   superadmin: ['SUPER_ADMIN'],
-  admin: ['ADMINISTRATOR'],
-  management: ['MANAGEMENT'],
+  management: ['MANAGEMENT', 'ADMINISTRATOR'],
   sales: ['SALES_EXECUTIVE'],
   inventory: ['INVENTORY_USER'],
   accounts: ['ACCOUNTS_USER'],

@@ -3,14 +3,14 @@ import { useNavigate, Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, ShoppingBag, Boxes,
-  BookOpen, BarChart3, Building2, Crown, UserPlus, Lock,
+  BookOpen, BarChart3, Crown, UserPlus, Lock,
 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { getPortalHome } from '../lib/portals'
 import { Button } from '../components/ui'
 
-export type PortalKey = 'superadmin' | 'admin' | 'management' | 'sales' | 'inventory' | 'accounts'
+export type PortalKey = 'superadmin' | 'management' | 'sales' | 'inventory' | 'accounts'
 
 interface PortalMeta {
   key: PortalKey
@@ -23,12 +23,12 @@ interface PortalMeta {
 
 const PORTAL_LIST: PortalMeta[] = [
   {
-    key: 'sales',
-    slug: 'sales',
-    name: 'Sales Executive Portal',
-    roleLabel: 'Counter & Floor Sales',
-    description: 'POS billing, mobile barcode lookup, returns, exchanges, and customer follow-ups.',
-    icon: <ShoppingBag className="w-5 h-5" strokeWidth={1.6} />,
+    key: 'superadmin',
+    slug: 'super-admin',
+    name: 'Super Admin Portal',
+    roleLabel: 'Full System & Business Administration',
+    description: 'Company setup, footwear masters, users, roles, permissions, integrations, and full ERP control.',
+    icon: <Crown className="w-5 h-5" strokeWidth={1.6} />,
   },
   {
     key: 'inventory',
@@ -55,20 +55,12 @@ const PORTAL_LIST: PortalMeta[] = [
     icon: <BarChart3 className="w-5 h-5" strokeWidth={1.6} />,
   },
   {
-    key: 'admin',
-    slug: 'administrator',
-    name: 'Administrator Portal',
-    roleLabel: 'Store & Access Operations',
-    description: 'Company configuration, user provisioning, role permissions, and footwear masters.',
-    icon: <Building2 className="w-5 h-5" strokeWidth={1.6} />,
-  },
-  {
-    key: 'superadmin',
-    slug: 'super-admin',
-    name: 'Super Admin Portal',
-    roleLabel: 'Full System Control Plane',
-    description: 'Unrestricted access across all portals, stores, financial controls, and system settings.',
-    icon: <Crown className="w-5 h-5" strokeWidth={1.6} />,
+    key: 'sales',
+    slug: 'sales',
+    name: 'Sales Executive Portal',
+    roleLabel: 'Counter & Floor Sales',
+    description: 'POS billing, mobile barcode lookup, returns, exchanges, and customer follow-ups.',
+    icon: <ShoppingBag className="w-5 h-5" strokeWidth={1.6} />,
   },
 ]
 

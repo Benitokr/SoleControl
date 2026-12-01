@@ -15,7 +15,7 @@ export function HubTabs({ tabs }: { tabs: HubTabItem[] }) {
   return (
     <div
       role="tablist"
-      className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1 overflow-x-auto"
+      className="inline-flex max-w-full items-center gap-1 bg-white border border-slate-200/80 rounded-xl p-1 shadow-xs overflow-x-auto"
     >
       {tabs.map((t) => (
         <button
@@ -28,10 +28,10 @@ export function HubTabs({ tabs }: { tabs: HubTabItem[] }) {
             else if (t.to) navigate(t.to)
           }}
           className={cn(
-            'px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors',
+            'px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors',
             t.active
-              ? 'bg-indigo-600 text-white'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-slate-100/70'
           )}
         >
           {t.label}

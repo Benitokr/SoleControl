@@ -11,7 +11,6 @@ const SalesPortalHomePage = lazy(() => import('./pages/portals/SalesPortalHomePa
 const InventoryPortalDashboardPage = lazy(() => import('./pages/portals/InventoryPortalDashboardPage').then((m) => ({ default: m.InventoryPortalDashboardPage })))
 const AccountsPortalDashboardPage = lazy(() => import('./pages/portals/AccountsPortalDashboardPage').then((m) => ({ default: m.AccountsPortalDashboardPage })))
 const ManagementPortalDashboardPage = lazy(() => import('./pages/portals/ManagementPortalDashboardPage').then((m) => ({ default: m.ManagementPortalDashboardPage })))
-const AdminPortalDashboardPage = lazy(() => import('./pages/portals/AdminPortalDashboardPage').then((m) => ({ default: m.AdminPortalDashboardPage })))
 const ChequesPage = lazy(() => import('./pages/ChequesPage').then((m) => ({ default: m.ChequesPage })))
 const FollowUpsPage = lazy(() => import('./pages/FollowUpsPage').then((m) => ({ default: m.FollowUpsPage })))
 const PurchaseClassificationPage = lazy(() => import('./pages/PurchaseClassificationPage').then((m) => ({ default: m.PurchaseClassificationPage })))
@@ -191,7 +190,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/login/super-admin" element={<LoginPage portal="superadmin" />} />
-        <Route path="/login/administrator" element={<LoginPage portal="admin" />} />
+        <Route path="/login/administrator" element={<Navigate to="/login" replace />} />
         <Route path="/login/management" element={<LoginPage portal="management" />} />
         <Route path="/login/sales" element={<LoginPage portal="sales" />} />
         <Route path="/login/inventory" element={<LoginPage portal="inventory" />} />
@@ -204,8 +203,8 @@ export default function App() {
           <Route path="sales/home" element={<RequireRole roles={['SALES_EXECUTIVE', 'SUPER_ADMIN']}><RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPortalHomePage /></Suspense></RequirePermission></RequireRole>} />
           <Route path="inventory/dashboard" element={<RequireRole roles={['INVENTORY_USER', 'SUPER_ADMIN']}><RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
           <Route path="accounts/dashboard" element={<RequireRole roles={['ACCOUNTS_USER', 'SUPER_ADMIN']}><RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountsPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
-          <Route path="management" element={<RequireRole roles={['MANAGEMENT', 'SUPER_ADMIN']}><RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><ManagementPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
-          <Route path="admin/dashboard" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><AdminPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="management" element={<RequireRole roles={['MANAGEMENT', 'ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="dashboard.view"><Suspense fallback={<PageFallback />}><ManagementPortalDashboardPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/dashboard" element={<RoleHomeRedirect />} />
           <Route path="users" element={<RequirePermission permission="users.view"><Suspense fallback={<PageFallback />}><UsersPage /></Suspense></RequirePermission>} />
           <Route path="roles" element={<RequirePermission permission="roles.view"><Suspense fallback={<PageFallback />}><RolesPage /></Suspense></RequirePermission>} />
           <Route path="company" element={<RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission>} />
@@ -297,17 +296,29 @@ export default function App() {
           <Route path="management/alerts" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><NotificationsPage /></Suspense></RequirePermission>} />
           <Route path="management/reports/runs" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission>} />
           <Route path="management/settings" element={<RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission>} />
-          <Route path="admin/users" element={<RequirePermission permission="users.view"><Suspense fallback={<PageFallback />}><UsersPage /></Suspense></RequirePermission>} />
-          <Route path="admin/roles" element={<RequirePermission permission="roles.view"><Suspense fallback={<PageFallback />}><RolesPage /></Suspense></RequirePermission>} />
-          <Route path="admin/configuration/company" element={<RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission>} />
-          <Route path="admin/audit" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><AuditPage /></Suspense></RequirePermission>} />
-          <Route path="admin/notifications" element={<RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><NotificationsPage /></Suspense></RequirePermission>} />
-          <Route path="admin/masters" element={<RequirePermission permission="masters.view"><Suspense fallback={<PageFallback />}><MastersPage /></Suspense></RequirePermission>} />
-          <Route path="admin/purchases" element={<RequirePermission permission="purchases.view"><Suspense fallback={<PageFallback />}><PurchasesPage /></Suspense></RequirePermission>} />
-          <Route path="admin/inventory" element={<RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPage /></Suspense></RequirePermission>} />
-          <Route path="admin/sales" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPage /></Suspense></RequirePermission>} />
-          <Route path="admin/accounts" element={<RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission>} />
-          <Route path="admin/reports" element={<RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission>} />
+          <Route path="admin/users" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="users.view"><Suspense fallback={<PageFallback />}><UsersPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/roles" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="roles.view"><Suspense fallback={<PageFallback />}><RolesPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/configuration/company" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="company.view"><Suspense fallback={<PageFallback />}><CompanyConfigPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/audit" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><AuditPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/notifications" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="audit.view"><Suspense fallback={<PageFallback />}><NotificationsPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/integrations" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="integrations.view"><Suspense fallback={<PageFallback />}><IntegrationsPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/masters" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="masters.view"><Suspense fallback={<PageFallback />}><MastersPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/purchases" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="purchases.view"><Suspense fallback={<PageFallback />}><PurchasesPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/inventory" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="inventory.view"><Suspense fallback={<PageFallback />}><InventoryPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/barcodes" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="barcodes.view"><Suspense fallback={<PageFallback />}><BarcodesPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/racks" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="locations.view"><Suspense fallback={<PageFallback />}><LocationsPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/display" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="display_stock.view"><Suspense fallback={<PageFallback />}><DisplayStockPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/transfers" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="stock_transfers.view"><Suspense fallback={<PageFallback />}><TransfersPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/ageing" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="ageing.view"><Suspense fallback={<PageFallback />}><AgeingPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/damaged" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="damaged_goods.view"><Suspense fallback={<PageFallback />}><DamagedGoodsPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/sales" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/vendors" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="vendors.view"><Suspense fallback={<PageFallback />}><VendorsPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/customers" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="customers.view"><Suspense fallback={<PageFallback />}><CustomersPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/offers" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="offers.view"><Suspense fallback={<PageFallback />}><OffersPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/accounts" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="accounting.view"><Suspense fallback={<PageFallback />}><AccountingPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/capital" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="capital.view"><Suspense fallback={<PageFallback />}><CapitalPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/bank-gst" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="bank_gst.view"><Suspense fallback={<PageFallback />}><BankGSTPage /></Suspense></RequirePermission></RequireRole>} />
+          <Route path="admin/reports" element={<RequireRole roles={['ADMINISTRATOR', 'SUPER_ADMIN']}><RequirePermission permission="reports.view"><Suspense fallback={<PageFallback />}><ReportsPage /></Suspense></RequirePermission></RequireRole>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
