@@ -63,14 +63,14 @@ export function NotificationsPage() {
         <button
           type="button"
           onClick={() => setTab('inbox')}
-          className={tab === 'inbox' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
+          className={tab === 'inbox' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
         >
           Inbox ({alerts.filter((a) => !a.isRead && !a.is_read).length} unread)
         </button>
         <button
           type="button"
           onClick={() => setTab('rules')}
-          className={tab === 'rules' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
+          className={tab === 'rules' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
         >
           Alert Thresholds
         </button>

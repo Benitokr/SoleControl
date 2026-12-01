@@ -308,7 +308,7 @@ export function CustomersPage() {
             <div className="grid grid-cols-2 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
               <div>
                 <p className="text-xs text-slate-500">Total spend</p>
-                <p className="text-base font-semibold tabular-nums text-teal-700 mt-0.5">
+                <p className="text-base font-semibold tabular-nums text-indigo-700 mt-0.5">
                   {formatINR(selectedCustomer.lifetimeValue ?? selectedCustomer.lifetime_value ?? 0)}
                 </p>
               </div>
@@ -420,7 +420,7 @@ export function CustomersPage() {
                       {historyData.slice(0, 15).map((sale: any) => (
                         <div key={sale.id} className="px-3.5 py-2 flex items-center justify-between text-xs">
                           <div>
-                            <p className="font-mono text-teal-700 font-medium">{sale.documentNumber || sale.document_number || String(sale.id).slice(0, 10)}</p>
+                            <p className="font-mono text-indigo-700 font-medium">{sale.documentNumber || sale.document_number || String(sale.id).slice(0, 10)}</p>
                             <p className="text-slate-500">{formatDateIN(sale.createdAt || sale.created_at)}</p>
                           </div>
                           <div className="text-right">

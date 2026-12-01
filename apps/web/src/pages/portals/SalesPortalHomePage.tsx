@@ -69,11 +69,11 @@ export function SalesPortalHomePage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-[#E4E5DC] p-5 space-y-4">
+        <div className="lg:col-span-2 bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-[#252B27]">Quick Size & Stock Lookup</h2>
-              <p className="text-xs text-[#737A75]">Scan barcode or type SKU / article name to check available pairs.</p>
+              <h2 className="text-sm font-semibold text-[#1D1D1F]">Quick Size & Stock Lookup</h2>
+              <p className="text-xs text-[#6E6E73]">Scan barcode or type SKU / article name to check available pairs.</p>
             </div>
             <Button size="sm" variant="outline" onClick={() => navigate('/inventory')}>
               Full Stock View
@@ -122,20 +122,20 @@ export function SalesPortalHomePage() {
                   key={q.to}
                   type="button"
                   onClick={() => navigate(q.to)}
-                  className="p-3 rounded-lg border border-[#E4E5DC] hover:border-[#315C46] hover:bg-[#DCE8DD]/30 text-left space-y-1.5 transition-colors"
+                  className="p-3 rounded-lg border border-[#E5E7EB] hover:border-[#4338CA] hover:bg-[#EEF2FF]/30 text-left space-y-1.5 transition-colors"
                 >
-                  <span className="text-[#315C46]">{q.icon}</span>
-                  <p className="text-xs font-semibold text-[#252B27]">{q.label}</p>
+                  <span className="text-[#4338CA]">{q.icon}</span>
+                  <p className="text-xs font-semibold text-[#1D1D1F]">{q.label}</p>
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-[#E4E5DC] p-5 space-y-3">
+        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#252B27]">Recent Counter Bills</h2>
-            <button type="button" onClick={() => navigate('/sales')} className="text-xs font-medium text-[#315C46] inline-flex items-center gap-1 hover:underline">
+            <h2 className="text-sm font-semibold text-[#1D1D1F]">Recent Counter Bills</h2>
+            <button type="button" onClick={() => navigate('/sales')} className="text-xs font-medium text-[#4338CA] inline-flex items-center gap-1 hover:underline">
               All <ArrowRight className="w-3 h-3" />
             </button>
           </div>
@@ -144,7 +144,7 @@ export function SalesPortalHomePage() {
               {sales.slice(0, 6).map((s: any, i: number) => (
                 <div key={s.id || i} className="py-2 flex items-center justify-between text-xs">
                   <div>
-                    <p className="font-mono font-medium text-teal-700">{s.document_number || s.docNumber || String(s.id).slice(0, 10)}</p>
+                    <p className="font-mono font-medium text-indigo-700">{s.document_number || s.docNumber || String(s.id).slice(0, 10)}</p>
                     <p className="text-slate-500">{formatDateIN(s.created_at || s.createdAt)}</p>
                   </div>
                   <div className="text-right">

@@ -205,7 +205,7 @@ export function BankGSTPage() {
 
   const gstRegs: any[] = Array.isArray(gst.transactions) ? gst.transactions : []
   const gstCols: ColumnDef<any>[] = [
-    { id: 'doc', header: 'Document', cell: (r) => <span className="font-mono text-xs text-teal-700">{r.document_number || r.id}</span> },
+    { id: 'doc', header: 'Document', cell: (r) => <span className="font-mono text-xs text-indigo-700">{r.document_number || r.id}</span> },
     { id: 'date', header: 'Date', cell: (r) => formatDateIN(r.date || r.created_at) },
     { id: 'type', header: 'Register', cell: (r) => <StatusBadge status={r.type === 'OUTPUT' ? 'ACTIVE' : 'PENDING'} label={r.type || 'GST'} /> },
     { id: 'taxable', header: 'Taxable value', align: 'right', cell: (r) => formatINR(r.taxable_value || 0) },
@@ -229,14 +229,14 @@ export function BankGSTPage() {
         <button
           type="button"
           onClick={() => setTab('bank')}
-          className={tab === 'bank' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
+          className={tab === 'bank' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
         >
           Bank Accounts
         </button>
         <button
           type="button"
           onClick={() => setTab('gst')}
-          className={tab === 'gst' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
+          className={tab === 'gst' ? 'px-3.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-3.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
         >
           GST Registers (Class A)
         </button>
@@ -305,7 +305,7 @@ export function BankGSTPage() {
       >
         <div className="space-y-4 text-sm">
           <FormField label="Account label" required>
-            <input type="text" value={accName} onChange={(e) => setAccName(e.target.value)} placeholder="e.g. Forty V Main Current" className={inputBaseClass} />
+            <input type="text" value={accName} onChange={(e) => setAccName(e.target.value)} placeholder="e.g. SoleControl Main Current" className={inputBaseClass} />
           </FormField>
           <FormField label="Bank name">
             <input type="text" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="e.g. HDFC Bank" className={inputBaseClass} />
@@ -393,7 +393,7 @@ export function BankGSTPage() {
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => handleCsvFile(e.target.files?.[0] || null)}
-              className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-[#DCE8DD] file:text-[#193B2D] file:font-semibold"
+              className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-[#EEF2FF] file:text-[#4F46E5] file:font-semibold"
             />
           </FormField>
 

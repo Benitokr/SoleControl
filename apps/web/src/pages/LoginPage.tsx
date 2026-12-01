@@ -1,12 +1,91 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import { Eye, EyeOff, ShieldCheck, ArrowRight } from 'lucide-react'
+import { useNavigate, Link } from 'react-router-dom'
+import {
+  Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, ShoppingBag, Boxes,
+  BookOpen, BarChart3, Building2, Crown, UserPlus, Lock,
+} from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { getPortalHome } from '../lib/portals'
 import { Button } from '../components/ui'
 
-export function LoginPage() {
+export type PortalKey = 'superadmin' | 'admin' | 'management' | 'sales' | 'inventory' | 'accounts'
+
+interface PortalMeta {
+  key: PortalKey
+  slug: string
+  name: string
+  roleLabel: string
+  description: string
+  icon: React.ReactNode
+}
+
+const PORTAL_LIST: PortalMeta[] = [
+  {
+    key: 'sales',
+    slug: 'sales',
+    name: 'Sales Executive Portal',
+    roleLabel: 'Counter & Floor Sales',
+    description: 'POS billing, mobile barcode lookup, returns, exchanges, and customer follow-ups.',
+    icon: <ShoppingBag className="w-5 h-5" strokeWidth={1.6} />,
+  },
+  {
+    key: 'inventory',
+    slug: 'inventory',
+    name: 'Inventory Portal',
+    roleLabel: 'Warehouse & Stock Control',
+    description: 'Size-run stock, inward receiving, rack mapping, barcodes, transfers, and ageing.',
+    icon: <Boxes className="w-5 h-5" strokeWidth={1.6} />,
+  },
+  {
+    key: 'accounts',
+    slug: 'accounts',
+    name: 'Accounts Portal',
+    roleLabel: 'Finance & GST Compliance',
+    description: 'Ledgers, expenses, cheques, vendor payables, bank reconciliation, and GSTR-1/2/3B.',
+    icon: <BookOpen className="w-5 h-5" strokeWidth={1.6} />,
+  },
+  {
+    key: 'management',
+    slug: 'management',
+    name: 'Management Portal',
+    roleLabel: 'Executive Oversight',
+    description: 'Store KPIs, margin insights, discount approval queue, reports, and audit trails.',
+    icon: <BarChart3 className="w-5 h-5" strokeWidth={1.6} />,
+  },
+  {
+    key: 'admin',
+    slug: 'administrator',
+    name: 'Administrator Portal',
+    roleLabel: 'Store & Access Operations',
+    description: 'Company configuration, user provisioning, role permissions, and footwear masters.',
+    icon: <Building2 className="w-5 h-5" strokeWidth={1.6} />,
+  },
+  {
+    key: 'superadmin',
+    slug: 'super-admin',
+    name: 'Super Admin Portal',
+    roleLabel: 'Full System Control Plane',
+    description: 'Unrestricted access across all portals, stores, financial controls, and system settings.',
+    icon: <Crown className="w-5 h-5" strokeWidth={1.6} />,
+  },
+]
+
+function BrandMark() {
+  return (
+    <div className="inline-flex items-center gap-2.5">
+      <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+        <ShieldCheck className="w-5 h-5" strokeWidth={1.75} />
+      </div>
+      <div>
+        <span className="text-lg font-semibold tracking-tight text-[#1D1D1F] block leading-none">SoleControl</span>
+        <span className="text-[11px] text-[#6E6E73] font-medium">Footwear Retail ERP</span>
+      </div>
+    </div>
+  )
+}
+
+export function LoginPage({ portal }: { portal?: PortalKey }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
@@ -14,20 +93,98 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const { setUser, setAccessToken } = useAuthStore()
   const navigate = useNavigate()
-  const location = useLocation()
-  const isRetailEntry = location.pathname.startsWith('/retail')
+
+  const activePortal = PORTAL_LIST.find((p) => p.key === portal)
 
   useEffect(() => {
-    document.title = isRetailEntry ? 'Retail Portal Sign In · SoleControl' : 'Sign In · SoleControl'
-  }, [isRetailEntry])
+    document.title = activePortal ? `${activePortal.name} · SoleControl` : 'Select Portal · SoleControl'
+    setError('')
+  }, [activePortal])
+
+  // Portal selection landing page at /login and /retail/login
+  if (!activePortal) {
+    return (
+      <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col justify-between p-6 sm:p-10">
+        <header className="max-w-5xl w-full mx-auto flex items-center justify-between">
+          <BrandMark />
+          <Link
+            to="/register"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-white border border-slate-200/80 text-[#1D1D1F] hover:bg-slate-50 shadow-sm transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5 text-indigo-600" />
+            Create Staff Account
+          </Link>
+        </header>
+
+        <main className="max-w-5xl w-full mx-auto my-10 space-y-8">
+          <div className="text-center max-w-2xl mx-auto space-y-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-indigo-600">
+              Role-Based Workspace Access
+            </p>
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#1D1D1F]">
+              Choose your SoleControl portal
+            </h1>
+            <p className="text-sm text-[#6E6E73]">
+              Select your assigned operational portal to sign in. Every session is verified server-side against your role permissions.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {PORTAL_LIST.map((p) => (
+              <Link
+                key={p.key}
+                to={`/login/${p.slug}`}
+                className="group bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                      {p.icon}
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-semibold text-[#1D1D1F]">{p.name}</h2>
+                    <p className="text-[11px] font-medium text-indigo-600 mt-0.5">{p.roleLabel}</p>
+                  </div>
+                  <p className="text-xs text-[#6E6E73] leading-relaxed">{p.description}</p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-500 group-hover:text-indigo-600 flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
+                  Sign in to {p.slug}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </main>
+
+        <footer className="max-w-5xl w-full mx-auto text-center text-xs text-[#6E6E73]">
+          SoleControl Footwear Retail ERP · Protected by role-based access control
+        </footer>
+      </div>
+    )
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const cleanEmail = email.trim()
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address.')
+      return
+    }
+    if (!password) {
+      setError('Please enter your password.')
+      return
+    }
     setLoading(true)
     setError('')
 
     try {
-      const res = await api.post('/auth/login', { email, password })
+      const res = await api.post('/auth/login', {
+        email: cleanEmail,
+        password,
+        portal: activePortal.key,
+      })
       const { accessToken, user } = res.data.data
       setAccessToken(accessToken)
       setUser(user)
@@ -40,113 +197,106 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F7F8FA]">
-      {/* Left panel */}
-      <div className="hidden lg:flex flex-col justify-between p-12 w-1/2 bg-[#0F172A] text-white relative overflow-hidden">
-        <div className="relative z-10 space-y-8">
-          <div className="inline-flex items-center gap-2.5">
-            <span className="text-2xl font-bold tracking-tight text-white">SoleControl</span>
-            <span className="text-xs font-medium px-2 py-0.5 rounded bg-teal-600/20 text-teal-300 border border-teal-500/30">
-              Retail ERP
-            </span>
-          </div>
-
-          <div className="space-y-3 max-w-md">
-            <h1 className="text-3xl font-semibold tracking-tight text-white">
-              Footwear Retail Operations
-            </h1>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Manage footwear purchasing, size-run inventory, POS billing, GST compliance, and store accounting in one place.
-            </p>
-          </div>
-        </div>
-
-        <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800 pt-6">
-          <span>SoleControl Retail Management</span>
-          <span className="inline-flex items-center gap-1.5 text-slate-300">
-            <ShieldCheck className="w-4 h-4 text-teal-400" />
-            Role-based access
-          </span>
-        </div>
+    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col justify-between p-6 sm:p-10">
+      <div className="max-w-md w-full mx-auto flex items-center justify-between">
+        <BrandMark />
+        <Link
+          to="/login"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F]"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          All Portals
+        </Link>
       </div>
 
-      {/* Right login form */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-12">
-        <div className="w-full max-w-sm bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
-          <div className="lg:hidden">
-            <span className="text-xl font-bold tracking-tight text-slate-900">SoleControl</span>
+      <div className="max-w-md w-full mx-auto my-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-7 sm:p-8 space-y-6">
+        <div className="flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            {activePortal.icon}
           </div>
-
           <div>
-            <h2 className="text-xl font-semibold text-slate-900">Sign in to SoleControl</h2>
-            <p className="text-sm text-slate-500 mt-1">Enter your account credentials to continue.</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
+              {activePortal.roleLabel}
+            </p>
+            <h1 className="text-xl font-semibold text-[#1D1D1F] tracking-tight">{activePortal.name}</h1>
+            <p className="text-xs text-[#6E6E73] mt-0.5">{activePortal.description}</p>
           </div>
+        </div>
 
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {error && (
-            <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+            <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
-                Email address <span className="text-red-600">*</span>
-              </label>
+          <div>
+            <label htmlFor="login-email" className="block text-xs font-medium text-[#1D1D1F] mb-1.5">
+              Work Email
+            </label>
+            <input
+              id="login-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@solecontrol.local"
+              className="w-full h-10 px-3.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="login-password" className="block text-xs font-medium text-[#1D1D1F] mb-1.5">
+              Password
+            </label>
+            <div className="relative">
               <input
-                id="login-email"
-                type="email"
+                id="login-password"
+                type={showPwd ? 'text' : 'password'}
                 required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-10 px-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-                placeholder="name@store.local"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full h-10 pl-3.5 pr-10 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
+              <button
+                type="button"
+                onClick={() => setShowPwd((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                aria-label={showPwd ? 'Hide password' : 'Show password'}
+              >
+                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
+          </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
-                Password <span className="text-red-600">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  id="login-password"
-                  type={showPwd ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full h-10 pl-3 pr-10 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-                  placeholder="Enter password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd((p) => !p)}
-                  aria-label={showPwd ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={loading}
+            className="w-full justify-center"
+          >
+            <span>Sign in to {activePortal.name}</span>
+            {!loading && <ArrowRight className="w-4 h-4" />}
+          </Button>
+        </form>
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              loading={loading}
-              className="w-full"
-              icon={<ArrowRight className="w-4 h-4" />}
-            >
-              Sign in
-            </Button>
-          </form>
-
-          <p className="text-xs text-slate-500 text-center">
-            Forgot your password? Ask your Super Admin to reset it from Users.
-          </p>
+        <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-[#6E6E73]">
+          <span>New store staff?</span>
+          <Link to="/register" className="font-medium text-indigo-600 hover:text-indigo-700">
+            Register Staff Account
+          </Link>
         </div>
+        <p className="text-[11px] text-[#6E6E73] text-center">
+          Password resets and elevated portal roles are provisioned by your Administrator.
+        </p>
+      </div>
+
+      <div className="text-center text-xs text-[#6E6E73]">
+        SoleControl Footwear Retail ERP
       </div>
     </div>
   )

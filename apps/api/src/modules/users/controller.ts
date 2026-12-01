@@ -3,20 +3,28 @@ import { z } from 'zod';
 import { AuthRequest } from '../../middleware/auth.js';
 import * as service from './service.js';
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => !v || (!/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15),
+    'Phone number must contain 10–15 digits and no letters'
+  );
+
 const CreateUserSchema = z.object({
-  name: z.string().min(2),
-  email: z.string().email(),
-  phone: z.string().optional(),
-  password: z.string().min(6).default('ChangeMe@123'),
+  name: z.string().trim().min(2),
+  email: z.string().trim().toLowerCase().email(),
+  phone: phoneSchema.optional().or(z.literal('')),
+  password: z.string().min(8).default('ChangeMe@123'),
   roleId: z.string().optional(),
   roleName: z.string().optional(),
   isActive: z.boolean().optional(),
 });
 
 const UpdateUserSchema = z.object({
-  name: z.string().min(2).optional(),
-  email: z.string().email().optional(),
-  phone: z.string().optional(),
+  name: z.string().trim().min(2).optional(),
+  email: z.string().trim().toLowerCase().email().optional(),
+  phone: phoneSchema.optional().or(z.literal('')),
   roleId: z.string().optional(),
   roleName: z.string().optional(),
   isActive: z.boolean().optional(),

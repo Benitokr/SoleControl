@@ -150,7 +150,7 @@ export function BarcodesPage() {
       id: 'sku',
       header: 'SKU',
       cell: (r) => (
-        <span className="font-mono text-xs text-teal-700">
+        <span className="font-mono text-xs text-indigo-700">
           {r.variant?.sku || r.variant_sku || r.sku || '—'}
         </span>
       ),
@@ -254,7 +254,7 @@ export function BarcodesPage() {
             <div>
               <p className="font-semibold text-slate-900">
                 {scanResult.variant?.article?.name || scanResult.article?.name || 'Footwear'} ·{' '}
-                <span className="font-mono text-teal-700">{scanResult.variant?.sku || scanResult.sku}</span>
+                <span className="font-mono text-indigo-700">{scanResult.variant?.sku || scanResult.sku}</span>
               </p>
               <p className="text-slate-500">
                 Barcode: <span className="font-mono">{scanResult.variant?.barcode || scanResult.barcode}</span> · Size:{' '}

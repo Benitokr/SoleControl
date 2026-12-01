@@ -122,7 +122,7 @@ export function SearchableCombobox({
         onClick={() => !disabled && setOpen((o) => !o)}
         className={cn(
           'w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-sm text-left flex items-center justify-between gap-2 transition-colors',
-          'hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600',
+          'hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600',
           'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed'
         )}
       >
@@ -188,20 +188,20 @@ export function SearchableCombobox({
                     }}
                     className={cn(
                       'w-full px-3 py-2 text-left text-sm flex items-center justify-between gap-2 transition-colors',
-                      isHighlighted && 'bg-teal-50 text-teal-900',
+                      isHighlighted && 'bg-indigo-50 text-teal-900',
                       !isHighlighted && 'text-slate-700 hover:bg-slate-50',
                       opt.disabled && 'opacity-40 cursor-not-allowed'
                     )}
                   >
                     <div className="min-w-0">
-                      <div className={cn('truncate', isSelected && 'font-medium text-teal-700')}>
+                      <div className={cn('truncate', isSelected && 'font-medium text-indigo-700')}>
                         {opt.label}
                       </div>
                       {opt.sublabel && (
                         <div className="text-xs text-slate-500 truncate">{opt.sublabel}</div>
                       )}
                     </div>
-                    {isSelected && <Check className="w-4 h-4 text-teal-600 shrink-0" />}
+                    {isSelected && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
                   </button>
                 )
               })
@@ -216,7 +216,7 @@ export function SearchableCombobox({
                   setOpen(false)
                   onQuickAdd()
                 }}
-                className="w-full px-2.5 py-1.5 rounded-md text-xs font-medium text-teal-700 hover:bg-teal-50 flex items-center gap-1.5 transition-colors"
+                className="w-full px-2.5 py-1.5 rounded-md text-xs font-medium text-indigo-700 hover:bg-indigo-50 flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {quickAddLabel}

@@ -20,7 +20,7 @@ export function SizeStrip({ stockBySize, sizes = DEFAULT_UK_SIZES, className }: 
             ? 'bg-red-50 text-red-700 border-red-200'
             : val <= 3
             ? 'bg-amber-50 text-amber-800 border-amber-200'
-            : 'bg-teal-50 text-teal-800 border-teal-200'
+            : 'bg-indigo-50 text-teal-800 border-teal-200'
 
         return (
           <div

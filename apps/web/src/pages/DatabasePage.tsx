@@ -30,7 +30,7 @@ export function DatabasePage() {
       header: 'Table name',
       sortable: true,
       accessor: (r) => r.name || r.table_name || '',
-      cell: (r) => <span className="font-mono text-xs text-teal-700">{r.name || r.table_name}</span>,
+      cell: (r) => <span className="font-mono text-xs text-indigo-700">{r.name || r.table_name}</span>,
     },
     {
       id: 'group',

@@ -284,7 +284,7 @@ reportsRoutes.get('/:reportId/export', requirePermission('reports.view'), async 
         y += 14;
       }
 
-      doc.fontSize(8).fillColor('#64748B').text('Powered by Forty V', 36, doc.page.height - 30);
+      doc.fontSize(8).fillColor('#64748B').text('Powered by SoleControl', 36, doc.page.height - 30);
       doc.end();
       return;
     }

@@ -27,7 +27,7 @@ export function StatusTracker({ steps, currentStep, className }: StatusTrackerPr
                   done
                     ? 'bg-emerald-600 border-emerald-600 text-white'
                     : active
-                    ? 'bg-teal-600 border-teal-600 text-white'
+                    ? 'bg-indigo-600 border-teal-600 text-white'
                     : 'bg-white border-slate-300 text-slate-400'
                 )}
               >
@@ -36,7 +36,7 @@ export function StatusTracker({ steps, currentStep, className }: StatusTrackerPr
               <span
                 className={cn(
                   'text-xs font-medium whitespace-nowrap',
-                  active ? 'text-teal-700 font-semibold' : done ? 'text-slate-700' : 'text-slate-400'
+                  active ? 'text-indigo-700 font-semibold' : done ? 'text-slate-700' : 'text-slate-400'
                 )}
               >
                 {step}

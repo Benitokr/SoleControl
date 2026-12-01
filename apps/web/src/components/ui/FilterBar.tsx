@@ -42,7 +42,7 @@ export function FilterBar({
               value={search ?? ''}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full h-9 pl-9 pr-8 text-sm bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+              className="w-full h-9 pl-9 pr-8 text-sm bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600 transition-colors"
             />
             {search && (
               <button
@@ -82,7 +82,7 @@ export function FilterBar({
                 className={cn(
                   'px-2.5 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1.5',
                   active
-                    ? 'bg-teal-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
                 )}
               >

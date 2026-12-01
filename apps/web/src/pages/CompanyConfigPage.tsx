@@ -215,7 +215,7 @@ export function CompanyConfigPage() {
             onClick={() => setTab(t.key)}
             className={
               tab === t.key
-                ? 'px-3.5 py-2 rounded-md text-xs font-medium bg-teal-600 text-white inline-flex items-center gap-1.5 whitespace-nowrap'
+                ? 'px-3.5 py-2 rounded-md text-xs font-medium bg-indigo-600 text-white inline-flex items-center gap-1.5 whitespace-nowrap'
                 : 'px-3.5 py-2 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 whitespace-nowrap'
             }
           >
@@ -294,7 +294,7 @@ export function CompanyConfigPage() {
                     rows={2}
                     value={address}
                     onChange={(e) => { setAddress(e.target.value); setDirty(true) }}
-                    className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                    className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600"
                   />
                 </FormField>
                 <FormField label="Store logo (optional)" helperText="Shown on invoices, labels, and header only when uploaded." className="sm:col-span-2">
@@ -432,7 +432,7 @@ export function CompanyConfigPage() {
                     type="checkbox"
                     checked={allowNegativeStock}
                     onChange={(e) => { setAllowNegativeStock(e.target.checked); setDirty(true) }}
-                    className="mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   <div>
                     <span className="text-sm font-medium text-slate-900">Allow negative stock at POS</span>
@@ -484,7 +484,7 @@ export function CompanyConfigPage() {
                     type="checkbox"
                     checked={adminSalesEnabled}
                     onChange={(e) => { setAdminSalesEnabled(e.target.checked); setDirty(true) }}
-                    className="mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   <div>
                     <span className="text-sm font-medium text-slate-900">Allow Super Admin to create POS bills</span>
@@ -543,7 +543,7 @@ export function CompanyConfigPage() {
         }
       >
         <FormField label="Store name" required>
-          <input type="text" value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="e.g. Forty V Flagship - Anna Nagar" className={inputBaseClass} />
+          <input type="text" value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="e.g. SoleControl Flagship - Anna Nagar" className={inputBaseClass} />
         </FormField>
         <FormField label="Store code" required>
           <input

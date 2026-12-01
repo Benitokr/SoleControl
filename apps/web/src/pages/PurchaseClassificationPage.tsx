@@ -55,7 +55,7 @@ export function PurchaseClassificationPage() {
   const classBTotal = rows.filter((r) => String(r.class || '').toUpperCase() === 'CLASS_B').reduce((s, r) => s + Number(r.total_amount || 0), 0)
 
   const columns: ColumnDef<any>[] = [
-    { id: 'doc', header: 'Purchase Doc', cell: (r) => <span className="font-mono text-xs text-teal-700">{r.document_number || r.id.slice(0, 10)}</span> },
+    { id: 'doc', header: 'Purchase Doc', cell: (r) => <span className="font-mono text-xs text-indigo-700">{r.document_number || r.id.slice(0, 10)}</span> },
     { id: 'bill', header: 'Supplier Bill', cell: (r) => <span className="font-mono text-xs">{r.bill_number || '—'}</span> },
     { id: 'date', header: 'Bill Date', cell: (r) => formatDateIN(r.bill_date) },
     { id: 'vendor', header: 'Vendor', cell: (r) => <span className="font-medium text-slate-900">{r.vendor_name || '—'}</span> },

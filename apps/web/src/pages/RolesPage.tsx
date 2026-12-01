@@ -154,7 +154,7 @@ export function RolesPage() {
                   }}
                   className={
                     selected
-                      ? 'w-full px-3 py-2.5 rounded-lg bg-teal-50 text-teal-900 border border-teal-200 text-left flex items-center justify-between'
+                      ? 'w-full px-3 py-2.5 rounded-lg bg-indigo-50 text-teal-900 border border-teal-200 text-left flex items-center justify-between'
                       : 'w-full px-3 py-2.5 rounded-lg hover:bg-slate-50 text-slate-700 text-left flex items-center justify-between'
                   }
                 >
@@ -172,7 +172,7 @@ export function RolesPage() {
           <div className="lg:col-span-9 bg-white rounded-lg border border-slate-200 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-teal-600" />
+                <ShieldCheck className="w-4 h-4 text-indigo-600" />
                 <span className="text-sm font-semibold text-slate-900">{activeRole?.name}</span>
                 {isLocked && <StatusBadge status="ACTIVE" label="Locked system role" tone="neutral" />}
               </div>
@@ -214,7 +214,7 @@ export function RolesPage() {
                               checked={checked}
                               onChange={() => togglePerm(key)}
                               aria-label={`${m} ${a}`}
-                              className="rounded border-slate-300 text-teal-600 focus:ring-teal-600 disabled:opacity-60"
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-60"
                             />
                           </td>
                         )

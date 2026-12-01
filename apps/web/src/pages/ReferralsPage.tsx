@@ -98,7 +98,7 @@ export function ReferralsPage() {
   })
 
   const columns: ColumnDef<any>[] = [
-    { id: 'code', header: 'Code', cell: (r) => <span className="font-mono text-xs font-semibold text-[#193B2D]">{r.referral_code}</span> },
+    { id: 'code', header: 'Code', cell: (r) => <span className="font-mono text-xs font-semibold text-[#4F46E5]">{r.referral_code}</span> },
     {
       id: 'referrer',
       header: 'Referrer',
@@ -190,7 +190,7 @@ export function ReferralsPage() {
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${statusFilter === st ? 'bg-[#193B2D] text-white' : 'bg-slate-100 text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${statusFilter === st ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-slate-600'}`}
             >
               {st}
             </button>

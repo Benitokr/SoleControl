@@ -31,7 +31,7 @@ export function PageHeader({
               <React.Fragment key={i}>
                 {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
                 {b.to ? (
-                  <Link to={b.to} className="hover:text-teal-700 transition-colors">
+                  <Link to={b.to} className="hover:text-indigo-700 transition-colors">
                     {b.label}
                   </Link>
                 ) : (

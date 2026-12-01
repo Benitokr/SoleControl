@@ -389,7 +389,7 @@ export function PurchaseNewPage() {
               <button
                 type="button"
                 onClick={() => setShowMoreDetails((s) => !s)}
-                className="text-xs font-medium text-teal-700 hover:text-teal-800 inline-flex items-center gap-1"
+                className="text-xs font-medium text-indigo-700 hover:text-teal-800 inline-flex items-center gap-1"
               >
                 {showMoreDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 More details (freight, packaging, payment terms)
@@ -472,7 +472,7 @@ export function PurchaseNewPage() {
               </FormField>
               <div className="flex justify-between items-baseline pt-3 border-t border-slate-200">
                 <span className="text-base font-semibold text-slate-900">Grand total</span>
-                <span className="text-xl font-semibold tabular-nums text-teal-700">
+                <span className="text-xl font-semibold tabular-nums text-indigo-700">
                   {formatINR(totals.grandTotal)}
                 </span>
               </div>

@@ -2,44 +2,51 @@ import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import * as service from './service.js';
-import { LoginSchema, ChangePasswordSchema } from './schema.js';
+import { LoginSchema, RegisterSchema, ChangePasswordSchema } from './schema.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { AuthRequest } from '../../middleware/auth.js';
 import { prisma } from '../../lib/prisma.js';
 
+const PORTAL_ROLE_MAP: Record<string, string[]> = {
+  superadmin: ['SUPER_ADMIN'],
+  admin: ['ADMINISTRATOR', 'SUPER_ADMIN'],
+  management: ['MANAGEMENT', 'SUPER_ADMIN'],
+  sales: ['SALES_EXECUTIVE', 'SUPER_ADMIN'],
+  inventory: ['INVENTORY_USER', 'SUPER_ADMIN'],
+  accounts: ['ACCOUNTS_USER', 'SUPER_ADMIN'],
+};
+
 export async function registerHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const { name, email, password } = req.body;
-    if (!name || !email || !password) {
-      throw new AppError('Name, email, and password are required.', 400, 'VALIDATION_ERROR');
-    }
-    if (password.length < 6) {
-      throw new AppError('Password must be at least 6 characters.', 400, 'VALIDATION_ERROR');
-    }
+    const body = RegisterSchema.parse(req.body);
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email: body.email } });
     if (existing) {
       throw new AppError('An account with this email already exists.', 409, 'EMAIL_EXISTS');
     }
 
-    const superAdminRole = await prisma.role.findFirst({ where: { code: 'SUPER_ADMIN' } });
-    const roleId = superAdminRole ? superAdminRole.id : undefined;
+    // Security: public registration ONLY assigns the low-privilege SALES_EXECUTIVE role server-side.
+    // Elevated roles (SUPER_ADMIN, ADMINISTRATOR, MANAGEMENT, ACCOUNTS_USER) require admin provisioning.
+    const defaultRole = await prisma.role.findFirst({ where: { code: 'SALES_EXECUTIVE' } });
+    if (!defaultRole) {
+      throw new AppError('Registration role is not configured on the server.', 500, 'ROLE_CONFIG_ERROR');
+    }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(body.password, 12);
     const userId = randomUUID();
 
     await prisma.user.create({
       data: {
         id: userId,
-        name,
-        email,
+        name: body.name,
+        email: body.email,
+        phone: body.phone,
         passwordHash,
-        roleId,
-        status: 'ACTIVE'
-      }
+        roleId: defaultRole.id,
+        status: 'ACTIVE',
+      },
     });
 
-    // Link to default store
     const store = await prisma.store.findFirst({ where: { isActive: true } });
     if (store) {
       try {
@@ -47,15 +54,15 @@ export async function registerHandler(req: Request, res: Response, next: NextFun
           data: {
             id: randomUUID(),
             userId,
-            storeId: store.id
-          }
+            storeId: store.id,
+          },
         });
       } catch {}
     }
 
     const ip = req.ip;
     const ua = req.headers['user-agent'];
-    const result = await service.login(email, password, ip, ua);
+    const result = await service.login(body.email, body.password, ip, ua);
 
     res.cookie('refreshToken', result.refreshToken, {
       httpOnly: true,
@@ -75,8 +82,8 @@ export async function registerHandler(req: Request, res: Response, next: NextFun
     return res.status(201).json({
       data: {
         accessToken: result.accessToken,
-        user: result.user
-      }
+        user: result.user,
+      },
     });
   } catch (err) { next(err); }
 }
@@ -87,6 +94,16 @@ export async function loginHandler(req: Request, res: Response, next: NextFuncti
     const ip = req.ip;
     const ua = req.headers['user-agent'];
     const result = await service.login(body.email, body.password, ip, ua);
+    if (body.portal) {
+      const allowed = PORTAL_ROLE_MAP[body.portal] || [];
+      if (!allowed.includes(result.user.roleCode)) {
+        throw new AppError(
+          `Your role (${result.user.roleName}) is not authorized for the ${body.portal} portal. Please sign in through your assigned portal.`,
+          403,
+          'PORTAL_MISMATCH'
+        );
+      }
+    }
     // Set refresh token as httpOnly cookie
     res.cookie('refreshToken', result.refreshToken, {
       httpOnly: true,

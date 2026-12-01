@@ -145,7 +145,7 @@ export function AgeingPage() {
     {
       id: 'sku',
       header: 'SKU',
-      cell: (r) => <span className="font-mono text-xs text-teal-700">{r.sku}</span>,
+      cell: (r) => <span className="font-mono text-xs text-indigo-700">{r.sku}</span>,
     },
     {
       id: 'article',
@@ -184,7 +184,7 @@ export function AgeingPage() {
       header: 'Variant',
       cell: (r) => (
         <div>
-          <p className="font-mono text-xs text-teal-700">{r.variant?.sku || r.variantId}</p>
+          <p className="font-mono text-xs text-indigo-700">{r.variant?.sku || r.variantId}</p>
           <p className="text-xs text-slate-500">{r.variant?.article?.name || 'Footwear'} · {r.location?.name || 'Main Store'}</p>
         </div>
       ),

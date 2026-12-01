@@ -72,7 +72,7 @@ export function MoneyInput({
             onChange(0)
           }
         }}
-        className="w-full h-9 pl-7 pr-3 text-sm text-right tabular-nums bg-white text-slate-900 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 disabled:bg-slate-50 disabled:text-slate-500"
+        className="w-full h-9 pl-7 pr-3 text-sm text-right tabular-nums bg-white text-slate-900 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600 disabled:bg-slate-50 disabled:text-slate-500"
       />
     </div>
   )

@@ -47,7 +47,7 @@ export function PaymentAllocationPage() {
 
   const columns: ColumnDef<any>[] = [
     { id: 'date', header: 'Allocated On', cell: (r) => formatDateIN(r.created_at) },
-    { id: 'receipt', header: 'Receipt / Payment', cell: (r) => <span className="font-mono text-xs text-teal-700">{r.receipt_doc || r.receipt_id.slice(0, 10)}</span> },
+    { id: 'receipt', header: 'Receipt / Payment', cell: (r) => <span className="font-mono text-xs text-indigo-700">{r.receipt_doc || r.receipt_id.slice(0, 10)}</span> },
     { id: 'mode', header: 'Mode', cell: (r) => <StatusBadge status="ACTIVE" label={r.mode || 'BANK'} tone="teal" /> },
     { id: 'target', header: 'Target Bill', cell: (r) => <span className="font-mono text-xs">{r.target_type} · {String(r.target_id).slice(0, 12)}</span> },
     { id: 'amount', header: 'Allocated', align: 'right', cell: (r) => <span className="font-semibold tabular-nums">{formatINR(r.amount || 0)}</span> },

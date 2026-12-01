@@ -292,14 +292,14 @@ export function MastersPage() {
               <button
                 type="button"
                 onClick={() => setArticleView('table')}
-                className={articleView === 'table' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
+                className={articleView === 'table' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
               >
                 <List className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => setArticleView('cards')}
-                className={articleView === 'cards' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
+                className={articleView === 'cards' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600'}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
               </button>
@@ -332,7 +332,7 @@ export function MastersPage() {
                 }}
                 className={
                   isNext
-                    ? 'p-2.5 rounded-lg border-2 border-teal-600 bg-teal-50/50 text-left'
+                    ? 'p-2.5 rounded-lg border-2 border-teal-600 bg-indigo-50/50 text-left'
                     : 'p-2.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-slate-50/50 text-left'
                 }
               >
@@ -374,7 +374,7 @@ export function MastersPage() {
                     setInlineName('')
                     setInlineCode('')
                   }}
-                  className="text-xs font-medium text-teal-700 hover:underline inline-flex items-center gap-0.5"
+                  className="text-xs font-medium text-indigo-700 hover:underline inline-flex items-center gap-0.5"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add
                 </button>
@@ -515,7 +515,7 @@ export function MastersPage() {
               <button
                 type="button"
                 onClick={() => setBrandFilter('ALL')}
-                className={brandFilter === 'ALL' ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-teal-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
+                className={brandFilter === 'ALL' ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-indigo-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
               >
                 All brands ({enrichedArticles.length})
               </button>
@@ -524,7 +524,7 @@ export function MastersPage() {
                   key={b.id || b.name}
                   type="button"
                   onClick={() => setBrandFilter(b.name)}
-                  className={brandFilter === b.name ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-teal-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
+                  className={brandFilter === b.name ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-indigo-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
                 >
                   {b.name}
                 </button>
@@ -538,7 +538,7 @@ export function MastersPage() {
               <button
                 type="button"
                 onClick={() => setCatFilter('ALL')}
-                className={catFilter === 'ALL' ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-teal-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
+                className={catFilter === 'ALL' ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-indigo-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
               >
                 All categories
               </button>
@@ -547,7 +547,7 @@ export function MastersPage() {
                   key={c.id || c.name}
                   type="button"
                   onClick={() => setCatFilter(c.name)}
-                  className={catFilter === c.name ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-teal-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
+                  className={catFilter === c.name ? 'w-full text-left px-2 py-1 rounded text-xs font-medium bg-indigo-50 text-teal-800' : 'w-full text-left px-2 py-1 rounded text-xs text-slate-600 hover:bg-slate-50'}
                 >
                   {c.name}
                 </button>
@@ -785,7 +785,7 @@ export function MastersPage() {
                   selectedArticle.variantsList.map((v: any) => (
                     <div key={v.sku} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
                       <div>
-                        <span className="font-mono font-medium text-teal-700">{v.sku}</span>
+                        <span className="font-mono font-medium text-indigo-700">{v.sku}</span>
                         <span className="text-slate-500 ml-2">
                           {v.size_label || v.size || 'UK 8'} · {v.colour_name || v.colour || 'Standard'}
                         </span>

@@ -27,7 +27,7 @@ export function StatCard({
     success: 'text-emerald-700',
     warning: 'text-amber-700',
     danger: 'text-red-600',
-    teal: 'text-teal-700',
+    teal: 'text-indigo-700',
   }
 
   const iconBg: Record<string, string> = {
@@ -35,7 +35,7 @@ export function StatCard({
     success: 'bg-emerald-50 text-emerald-700',
     warning: 'bg-amber-50 text-amber-700',
     danger: 'bg-red-50 text-red-600',
-    teal: 'bg-teal-50 text-teal-700',
+    teal: 'bg-indigo-50 text-indigo-700',
   }
 
   const Comp = onClick ? 'button' : 'div'
@@ -47,7 +47,7 @@ export function StatCard({
       className={cn(
         'w-full text-left bg-white rounded-xl border p-4 shadow-card transition-all',
         active
-          ? 'border-teal-600 ring-2 ring-teal-600/15'
+          ? 'border-teal-600 ring-2 ring-indigo-500/15'
           : 'border-slate-200 hover:border-slate-300',
         onClick && 'cursor-pointer hover:shadow-sm',
         className

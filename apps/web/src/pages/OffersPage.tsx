@@ -111,7 +111,7 @@ export function OffersPage() {
             <h2 className="text-base font-semibold text-slate-900 border-b border-slate-100 pb-2">
               Rule Preview
             </h2>
-            <p className="p-3 rounded-lg bg-teal-50 border border-teal-200 text-teal-900 text-xs leading-relaxed">
+            <p className="p-3 rounded-lg bg-indigo-50 border border-teal-200 text-teal-900 text-xs leading-relaxed">
               {ruleSentence}
             </p>
             <div className="flex justify-between text-xs text-slate-600">

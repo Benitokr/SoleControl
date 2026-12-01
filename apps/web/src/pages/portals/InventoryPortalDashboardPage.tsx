@@ -52,8 +52,8 @@ export function InventoryPortalDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white rounded-xl border border-[#E4E5DC] p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[#252B27]">Warehouse Quick Actions</h2>
+        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-[#1D1D1F]">Warehouse Quick Actions</h2>
           <div className="grid grid-cols-2 gap-2.5">
             {[
               { label: 'Stock & Audits', to: '/inventory' },
@@ -69,18 +69,18 @@ export function InventoryPortalDashboardPage() {
                 key={a.to}
                 type="button"
                 onClick={() => navigate(a.to)}
-                className="p-3 rounded-lg border border-[#E4E5DC] hover:border-[#315C46] hover:bg-[#DCE8DD]/30 text-left text-xs font-semibold text-[#252B27] flex items-center gap-2 transition-colors"
+                className="p-3 rounded-lg border border-[#E5E7EB] hover:border-[#4338CA] hover:bg-[#EEF2FF]/30 text-left text-xs font-semibold text-[#1D1D1F] flex items-center gap-2 transition-colors"
               >
-                <Warehouse className="w-3.5 h-3.5 text-[#315C46] shrink-0" />
+                <Warehouse className="w-3.5 h-3.5 text-[#4338CA] shrink-0" />
                 <span className="truncate">{a.label}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="lg:col-span-2 bg-white rounded-xl border border-[#E4E5DC] p-5 space-y-3">
+        <div className="lg:col-span-2 bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#252B27]">Low-Stock SKUs Requiring Replenishment</h2>
+            <h2 className="text-sm font-semibold text-[#1D1D1F]">Low-Stock SKUs Requiring Replenishment</h2>
             <Button size="sm" variant="outline" onClick={() => navigate('/inventory')}>
               Open Stock Ledger
             </Button>

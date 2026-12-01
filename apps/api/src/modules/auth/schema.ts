@@ -1,16 +1,29 @@
 import { z } from 'zod';
 
 export const LoginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  password: z.string().min(1, 'Password is required'),
+  portal: z.enum(['superadmin', 'admin', 'management', 'sales', 'inventory', 'accounts']).optional(),
+});
+
+export const RegisterSchema = z.object({
+  name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (v) => !/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15,
+      'Phone number must contain 10–15 digits and no letters'
+    ),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1),
-  newPassword: z.string().min(8),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters'),
 });
 
 export const RefreshSchema = z.object({
   sessionId: z.string().optional(),
 });
-

@@ -30,7 +30,7 @@ export function HubTabs({ tabs }: { tabs: HubTabItem[] }) {
           className={cn(
             'px-3.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors',
             t.active
-              ? 'bg-teal-600 text-white'
+              ? 'bg-indigo-600 text-white'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
           )}
         >

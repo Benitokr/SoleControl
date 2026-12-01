@@ -150,10 +150,10 @@ export function ReportsPage() {
             key={rep.id}
             type="button"
             onClick={() => setActiveReport(rep)}
-            className="text-left bg-white rounded-lg border border-slate-200 hover:border-teal-500 p-5 space-y-2 transition-all"
+            className="text-left bg-white rounded-lg border border-slate-200 hover:border-indigo-500 p-5 space-y-2 transition-all"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-teal-700 bg-teal-50 px-2 py-0.5 rounded">
+              <span className="text-xs font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
                 {rep.category}
               </span>
               <BarChart3 className="w-4 h-4 text-slate-400" />

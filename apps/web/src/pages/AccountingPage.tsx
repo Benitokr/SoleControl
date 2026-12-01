@@ -267,7 +267,7 @@ export function AccountingPage() {
       id: 'voucher',
       header: 'Voucher no.',
       cell: (r) => (
-        <span className="font-mono text-xs text-teal-700">
+        <span className="font-mono text-xs text-indigo-700">
           {r.reference || r.entry_number || r.entryNumber || String(r.id).slice(0, 10)}
         </span>
       ),

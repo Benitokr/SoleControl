@@ -69,44 +69,44 @@ export function ProfilePage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="p-6 space-y-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full bg-[#193B2D] text-white font-semibold flex items-center justify-center text-base">
+            <div className="w-11 h-11 rounded-full bg-[#4F46E5] text-white font-semibold flex items-center justify-center text-base">
               {(profile?.name || 'U').slice(0, 1).toUpperCase()}
             </div>
             <div>
-              <h2 className="text-base font-semibold text-[#252B27]">{profile?.name || 'User'}</h2>
-              <p className="text-xs text-[#737A75]">{profile?.email}</p>
+              <h2 className="text-base font-semibold text-[#1D1D1F]">{profile?.name || 'User'}</h2>
+              <p className="text-xs text-[#6E6E73]">{profile?.email}</p>
             </div>
             <div className="ml-auto">
               <StatusBadge status="ACTIVE" />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E4E5DC] text-xs">
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E5E7EB] text-xs">
             <div>
-              <span className="text-[#737A75] block">Role</span>
-              <span className="font-semibold text-[#252B27] flex items-center gap-1 mt-0.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#315C46]" />
+              <span className="text-[#6E6E73] block">Role</span>
+              <span className="font-semibold text-[#1D1D1F] flex items-center gap-1 mt-0.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#4338CA]" />
                 {profile?.roleName || profile?.roleCode}
               </span>
             </div>
             <div>
-              <span className="text-[#737A75] block">Assigned Portal</span>
-              <span className="font-semibold text-[#252B27] flex items-center gap-1 mt-0.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#315C46]" />
+              <span className="text-[#6E6E73] block">Assigned Portal</span>
+              <span className="font-semibold text-[#1D1D1F] flex items-center gap-1 mt-0.5">
+                <UserCheck className="w-3.5 h-3.5 text-[#4338CA]" />
                 {portal.name}
               </span>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[#E4E5DC]">
-            <p className="text-xs font-semibold text-[#252B27] mb-2">
+          <div className="pt-2 border-t border-[#E5E7EB]">
+            <p className="text-xs font-semibold text-[#1D1D1F] mb-2">
               Effective Permissions ({perms.length})
             </p>
             <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
               {perms.map((p) => (
                 <span
                   key={p}
-                  className="px-2 py-0.5 rounded-full bg-[#EBEAE3] text-[#252B27] text-[11px] font-mono"
+                  className="px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#1D1D1F] text-[11px] font-mono"
                 >
                   {p}
                 </span>
@@ -117,8 +117,8 @@ export function ProfilePage() {
 
         <Card className="p-6">
           <div className="flex items-center gap-2 mb-4">
-            <KeyRound className="w-4 h-4 text-[#315C46]" />
-            <h2 className="text-base font-semibold text-[#252B27]">Change Password</h2>
+            <KeyRound className="w-4 h-4 text-[#4338CA]" />
+            <h2 className="text-base font-semibold text-[#1D1D1F]">Change Password</h2>
           </div>
 
           <form onSubmit={handleChangePassword} className="space-y-4">

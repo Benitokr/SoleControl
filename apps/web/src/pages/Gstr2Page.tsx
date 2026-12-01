@@ -121,7 +121,7 @@ export function Gstr2Page() {
               key={c}
               type="button"
               onClick={() => setPurchaseClass(c)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${purchaseClass === c ? 'bg-[#193B2D] text-white' : 'bg-slate-100 text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${purchaseClass === c ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-slate-600'}`}
             >
               {c === 'ALL' ? 'All Bills' : c.replace('_', ' ')}
             </button>

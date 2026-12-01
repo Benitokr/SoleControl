@@ -215,7 +215,7 @@ export function ArticleNewPage() {
                 onClick={() => toggleColour(c)}
                 className={
                   selectedColours.includes(c)
-                    ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-teal-600 text-white'
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white'
                     : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }
               >
@@ -235,7 +235,7 @@ export function ArticleNewPage() {
                 onClick={() => toggleSize(sz)}
                 className={
                   selectedSizes.includes(sz)
-                    ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-teal-600 text-white'
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white'
                     : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }
               >

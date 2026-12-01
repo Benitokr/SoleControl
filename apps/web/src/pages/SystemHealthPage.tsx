@@ -21,7 +21,7 @@ export function SystemHealthPage() {
       />
 
       <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-xs text-slate-700 flex items-center gap-2">
-        <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0" />
+        <ShieldCheck className="w-4 h-4 text-indigo-700 shrink-0" />
         Read-only diagnostic view for Super Admins.
       </div>
 

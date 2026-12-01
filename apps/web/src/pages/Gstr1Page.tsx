@@ -121,7 +121,7 @@ export function Gstr1Page() {
               key={c}
               type="button"
               onClick={() => setCategory(c)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${category === c ? 'bg-[#193B2D] text-white' : 'bg-slate-100 text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${category === c ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-slate-600'}`}
             >
               {c}
             </button>

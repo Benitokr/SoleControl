@@ -250,7 +250,7 @@ export function InventoryPage() {
       header: 'SKU',
       sortable: true,
       accessor: (r) => r.sku,
-      cell: (r) => <span className="font-mono text-xs font-medium text-teal-700">{r.sku}</span>,
+      cell: (r) => <span className="font-mono text-xs font-medium text-indigo-700">{r.sku}</span>,
     },
     {
       id: 'article',
@@ -307,7 +307,7 @@ export function InventoryPage() {
                 onClick={() => setViewMode('grouped')}
                 className={
                   viewMode === 'grouped'
-                    ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white inline-flex items-center gap-1'
+                    ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white inline-flex items-center gap-1'
                     : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1'
                 }
               >
@@ -319,7 +319,7 @@ export function InventoryPage() {
                 onClick={() => setViewMode('flat')}
                 className={
                   viewMode === 'flat'
-                    ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white inline-flex items-center gap-1'
+                    ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white inline-flex items-center gap-1'
                     : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1'
                 }
               >
@@ -382,7 +382,7 @@ export function InventoryPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Quick inventory actions</h2>
-              <button type="button" onClick={() => setSearchParams({})} className="text-xs font-medium text-teal-700 hover:underline">
+              <button type="button" onClick={() => setSearchParams({})} className="text-xs font-medium text-indigo-700 hover:underline">
                 View all stock
               </button>
             </div>
@@ -460,7 +460,7 @@ export function InventoryPage() {
               <DataTable
                 data={Array.isArray(valuationData?.items) ? valuationData.items : allPickerVariants}
                 columns={[
-                  { id: 'sku', header: 'SKU', cell: (r: any) => <span className="font-mono text-xs text-teal-700">{r.sku}</span> },
+                  { id: 'sku', header: 'SKU', cell: (r: any) => <span className="font-mono text-xs text-indigo-700">{r.sku}</span> },
                   { id: 'qty', header: 'Qty', align: 'right', cell: (r: any) => <span className="tabular-nums">{r.quantity ?? 0}</span> },
                   { id: 'cost', header: 'Unit Cost', align: 'right', cell: (r: any) => formatINR(r.costPrice ?? r.cost_price ?? 0) },
                   { id: 'val', header: 'Cost Value', align: 'right', cell: (r: any) => formatINR(Number(r.quantity ?? 0) * Number(r.costPrice ?? r.cost_price ?? 0)) },

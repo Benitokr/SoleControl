@@ -86,7 +86,7 @@ export function ChequesPage() {
   const bouncedCount = cheques.filter((c) => String(c.status || '').toUpperCase() === 'BOUNCED').length
 
   const columns: ColumnDef<any>[] = [
-    { id: 'num', header: 'Cheque No.', cell: (r) => <span className="font-mono text-xs text-teal-700">{r.cheque_number}</span> },
+    { id: 'num', header: 'Cheque No.', cell: (r) => <span className="font-mono text-xs text-indigo-700">{r.cheque_number}</span> },
     { id: 'date', header: 'Cheque Date', cell: (r) => formatDateIN(r.cheque_date) },
     { id: 'dir', header: 'Type', cell: (r) => <StatusBadge status="ACTIVE" label={r.direction} tone={r.direction === 'RECEIVED' ? 'success' : 'teal'} /> },
     { id: 'party', header: 'Party / Bank', cell: (r) => <div><p className="font-medium text-slate-900">{r.party_name}</p><p className="text-xs text-slate-500">{r.bank_name || '—'}</p></div> },

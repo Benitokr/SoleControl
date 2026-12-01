@@ -315,7 +315,7 @@ export function LocationsPage() {
               <button
                 type="button"
                 onClick={() => setViewMode('tree')}
-                className={viewMode === 'tree' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white inline-flex items-center gap-1' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 inline-flex items-center gap-1'}
+                className={viewMode === 'tree' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white inline-flex items-center gap-1' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 inline-flex items-center gap-1'}
               >
                 <Layers className="w-3.5 h-3.5" />
                 Tree
@@ -323,7 +323,7 @@ export function LocationsPage() {
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={viewMode === 'table' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-teal-600 text-white inline-flex items-center gap-1' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 inline-flex items-center gap-1'}
+                className={viewMode === 'table' ? 'px-2.5 py-1.5 rounded-md text-xs font-medium bg-indigo-600 text-white inline-flex items-center gap-1' : 'px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 inline-flex items-center gap-1'}
               >
                 <List className="w-3.5 h-3.5" />
                 Table

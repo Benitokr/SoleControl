@@ -136,7 +136,7 @@ export function SalesPage() {
       sortable: true,
       accessor: (r) => r.document_number || r.documentNumber || r.docNumber || r.id,
       cell: (r) => (
-        <span className="font-mono text-xs font-medium text-teal-700">
+        <span className="font-mono text-xs font-medium text-indigo-700">
           {r.document_number || r.documentNumber || r.docNumber || String(r.id).slice(0, 10)}
         </span>
       ),
@@ -262,14 +262,14 @@ export function SalesPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Recent activity</h2>
-              <button type="button" onClick={() => setSearchParams({})} className="text-xs font-medium text-teal-700 hover:underline">
+              <button type="button" onClick={() => setSearchParams({})} className="text-xs font-medium text-indigo-700 hover:underline">
                 View all
               </button>
             </div>
             <div className="divide-y divide-slate-100">
               {sales.slice(0, 5).map((s, i) => (
                 <div key={s.id || i} className="py-2 flex items-center justify-between text-sm">
-                  <span className="font-mono text-xs text-teal-700">{s.document_number || s.docNumber || String(s.id).slice(0, 10)}</span>
+                  <span className="font-mono text-xs text-indigo-700">{s.document_number || s.docNumber || String(s.id).slice(0, 10)}</span>
                   <span className="font-semibold tabular-nums">{formatINR(s.total_amount ?? s.totalAmount ?? 0)}</span>
                 </div>
               ))}
@@ -424,7 +424,7 @@ export function SalesPage() {
               </div>
               <div className="text-right">
                 <p className="text-xs text-slate-500">Grand total</p>
-                <p className="text-base font-semibold tabular-nums text-teal-700 mt-0.5">
+                <p className="text-base font-semibold tabular-nums text-indigo-700 mt-0.5">
                   {formatINR(selectedSale.total_amount ?? selectedSale.totalAmount ?? 0)}
                 </p>
               </div>

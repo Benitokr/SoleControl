@@ -37,7 +37,7 @@ export function ArticleCard({
       onClick={onClick}
       className={cn(
         'w-full text-left bg-white rounded-lg border border-slate-200 p-3.5 transition-all flex flex-col justify-between gap-3',
-        onClick && 'hover:border-teal-500 hover:shadow-sm active:scale-[0.99] cursor-pointer',
+        onClick && 'hover:border-indigo-500 hover:shadow-sm active:scale-[0.99] cursor-pointer',
         className
       )}
     >
@@ -50,7 +50,7 @@ export function ArticleCard({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          {brand && <p className="text-xs font-medium text-teal-700">{brand}</p>}
+          {brand && <p className="text-xs font-medium text-indigo-700">{brand}</p>}
           <h3 className="text-sm font-semibold text-slate-900 leading-snug break-words">{name}</h3>
           {sku && <p className="text-xs font-mono text-slate-500 mt-0.5">{sku}</p>}
         </div>

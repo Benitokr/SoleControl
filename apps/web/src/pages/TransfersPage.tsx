@@ -165,7 +165,7 @@ export function TransfersPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-slate-600">Total pairs</span>
-              <span className="font-semibold tabular-nums text-teal-700">{totalPairs} pairs</span>
+              <span className="font-semibold tabular-nums text-indigo-700">{totalPairs} pairs</span>
             </div>
             <StatusTracker
               steps={['Requested', 'Approved', 'Dispatched', 'Received']}
@@ -215,7 +215,7 @@ export function TransfersPage() {
     {
       id: 'id',
       header: 'Transfer ID',
-      cell: (r) => <span className="font-mono text-xs text-teal-700">{String(r.id).slice(0, 10)}</span>,
+      cell: (r) => <span className="font-mono text-xs text-indigo-700">{String(r.id).slice(0, 10)}</span>,
     },
     {
       id: 'route',

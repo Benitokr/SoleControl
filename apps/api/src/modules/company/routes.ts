@@ -24,14 +24,22 @@ companyRoutes.get('/profile', requirePermission('company.view'), async (_req, re
   } catch (err) { next(err); }
 });
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => !v || (!/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15),
+    'Phone number must contain 10–15 digits and no letters'
+  );
+
 const ProfileSchema = z.object({
-  name: z.string().min(2).optional(),
-  legalName: z.string().min(2).optional(),
-  tradeName: z.string().optional(),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional().or(z.literal('')),
-  gstin: z.string().optional(),
+  name: z.string().trim().min(2).optional(),
+  legalName: z.string().trim().min(2).optional(),
+  tradeName: z.string().trim().optional(),
+  address: z.string().trim().optional(),
+  phone: phoneSchema.optional().or(z.literal('')),
+  email: z.string().trim().toLowerCase().email().optional().or(z.literal('')),
+  gstin: z.string().trim().toUpperCase().optional(),
   logoUrl: z.string().optional(),
 });
 

@@ -93,7 +93,7 @@ export function SizeRunGrid({
                       onChange?.(sz, next)
                     }}
                     className={cn(
-                      'w-full h-8 text-center text-sm font-medium tabular-nums rounded border focus:outline-none focus:ring-2 focus:ring-teal-600/20',
+                      'w-full h-8 text-center text-sm font-medium tabular-nums rounded border focus:outline-none focus:ring-2 focus:ring-indigo-500/20',
                       exceeds
                         ? 'border-red-400 bg-red-50 text-red-700'
                         : 'border-slate-200 bg-white text-slate-900 focus:border-teal-600',
@@ -121,7 +121,7 @@ export function SizeRunGrid({
             <div className="w-full px-2 py-1 text-[11px] font-medium text-slate-600 border-b border-slate-200 text-center">
               Total
             </div>
-            <div className="py-2 px-2 text-sm font-semibold tabular-nums text-teal-700">
+            <div className="py-2 px-2 text-sm font-semibold tabular-nums text-indigo-700">
               {total}
             </div>
           </div>

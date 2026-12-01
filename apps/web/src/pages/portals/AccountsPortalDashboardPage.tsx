@@ -57,8 +57,8 @@ export function AccountsPortalDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-xl border border-[#E4E5DC] p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-[#252B27]">Finance Operations</h2>
+        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-[#1D1D1F]">Finance Operations</h2>
           <div className="grid grid-cols-2 gap-2.5">
             {[
               { label: 'Record Expense / Journal', to: '/accounting', icon: <BookOpen className="w-4 h-4" /> },
@@ -70,18 +70,18 @@ export function AccountsPortalDashboardPage() {
                 key={a.to}
                 type="button"
                 onClick={() => navigate(a.to)}
-                className="p-3 rounded-lg border border-[#E4E5DC] hover:border-[#315C46] hover:bg-[#DCE8DD]/30 text-left space-y-1.5 transition-colors"
+                className="p-3 rounded-lg border border-[#E5E7EB] hover:border-[#4338CA] hover:bg-[#EEF2FF]/30 text-left space-y-1.5 transition-colors"
               >
-                <span className="text-[#315C46]">{a.icon}</span>
-                <p className="text-xs font-semibold text-[#252B27]">{a.label}</p>
+                <span className="text-[#4338CA]">{a.icon}</span>
+                <p className="text-xs font-semibold text-[#1D1D1F]">{a.label}</p>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-[#E4E5DC] p-5 space-y-3">
+        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#252B27]">Pending Capital Approvals ({pendingCapital.length})</h2>
+            <h2 className="text-sm font-semibold text-[#1D1D1F]">Pending Capital Approvals ({pendingCapital.length})</h2>
             <Button size="sm" variant="outline" onClick={() => navigate('/capital')}>
               Review
             </Button>

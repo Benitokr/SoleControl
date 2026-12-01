@@ -422,7 +422,7 @@ export function PosBillingPage() {
                 onChange={(e) => setScanQuery(e.target.value)}
                 onKeyDown={handleScanKeyDown}
                 placeholder="Scan barcode, type SKU, or search article name… (Press Enter for exact barcode)"
-                className="w-full h-11 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                className="w-full h-11 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600"
               />
             </div>
 
@@ -434,7 +434,7 @@ export function PosBillingPage() {
                   onClick={() => setBrandFilter(b)}
                   className={
                     brandFilter === b
-                      ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-teal-600 text-white'
+                      ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white'
                       : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }
                 >
@@ -627,7 +627,7 @@ export function PosBillingPage() {
           <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
             {offers.length > 0 && (
               <div className="flex items-center gap-2">
-                <Tag className="w-4 h-4 text-teal-600 shrink-0" />
+                <Tag className="w-4 h-4 text-indigo-600 shrink-0" />
                 <div className="flex-1">
                   <SearchableCombobox
                     clearable
@@ -664,7 +664,7 @@ export function PosBillingPage() {
               </div>
               <div className="flex justify-between text-base font-semibold text-slate-900 pt-2 border-t border-slate-200">
                 <span>Grand total</span>
-                <span className="tabular-nums text-lg text-teal-700">{formatINR(grandTotal)}</span>
+                <span className="tabular-nums text-lg text-indigo-700">{formatINR(grandTotal)}</span>
               </div>
             </div>
 
@@ -696,7 +696,7 @@ export function PosBillingPage() {
           <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-teal-700">{pickingArticle.brand}</p>
+                <p className="text-xs font-medium text-indigo-700">{pickingArticle.brand}</p>
                 <h3 className="text-base font-semibold text-slate-900">{pickingArticle.name}</h3>
               </div>
               <button
@@ -722,7 +722,7 @@ export function PosBillingPage() {
                         addVariantToCart(v)
                         setPickingArticle(null)
                       }}
-                      className="min-h-[68px] p-3 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-teal-50/40 text-left flex flex-col justify-between transition-colors"
+                      className="min-h-[68px] p-3 rounded-lg border border-slate-200 hover:border-teal-600 hover:bg-indigo-50/40 text-left flex flex-col justify-between transition-colors"
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-sm font-semibold text-slate-900">{size}</span>
@@ -792,7 +792,7 @@ export function PosBillingPage() {
                     onClick={() => setPaymentMode(mode)}
                     className={
                       paymentMode === mode
-                        ? 'h-12 rounded-lg border-2 border-teal-600 bg-teal-50 text-teal-800 font-medium text-xs flex flex-col items-center justify-center gap-1'
+                        ? 'h-12 rounded-lg border-2 border-teal-600 bg-indigo-50 text-teal-800 font-medium text-xs flex flex-col items-center justify-center gap-1'
                         : 'h-12 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium text-xs flex flex-col items-center justify-center gap-1'
                     }
                   >
@@ -866,7 +866,7 @@ export function PosBillingPage() {
                   {completedSale.document_number || completedSale.docNumber || completedSale.id}
                 </span>
               </p>
-              <p className="text-2xl font-semibold tabular-nums text-teal-700 mt-2">
+              <p className="text-2xl font-semibold tabular-nums text-indigo-700 mt-2">
                 {formatINR(completedSale.grandTotal)}
               </p>
             </div>

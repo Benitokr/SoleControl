@@ -3,6 +3,7 @@ import { Component, ErrorInfo, ReactNode, Suspense, lazy } from 'react'
 import { useAuthStore } from './store/authStore'
 import { getPortalHome } from './lib/portals'
 import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
 import { AppShell } from './components/AppShell'
 import { Skeleton } from './components/ui'
 
@@ -74,7 +75,7 @@ function PageFallback() {
 function NotFoundPage() {
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-10 text-center max-w-md mx-auto my-12 space-y-3">
-      <p className="text-xs font-mono font-semibold text-teal-700">404</p>
+      <p className="text-xs font-mono font-semibold text-indigo-700">404</p>
       <h1 className="text-xl font-semibold text-slate-900">Page not found</h1>
       <p className="text-sm text-slate-500">
         The screen you requested does not exist or may have moved.
@@ -82,7 +83,7 @@ function NotFoundPage() {
       <div className="pt-2">
         <Link
           to="/dashboard"
-          className="inline-flex items-center px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700"
+          className="inline-flex items-center px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
         >
           Back to Dashboard
         </Link>
@@ -118,7 +119,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
             <div className="pt-2 flex gap-3 justify-center">
               <button
                 onClick={() => { this.setState({ hasError: false, error: null }); window.location.href = '/dashboard' }}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-teal-600 text-white hover:bg-teal-700"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
               >
                 Go to Dashboard
               </button>
@@ -160,7 +161,7 @@ function AccessDeniedPage() {
       <div className="pt-2">
         <Link
           to={getPortalHome(user?.roleCode)}
-          className="inline-flex items-center px-4 py-2 rounded-lg bg-[#193B2D] text-white text-sm font-medium hover:bg-[#315C46]"
+          className="inline-flex items-center px-4 py-2 rounded-lg bg-[#4F46E5] text-white text-sm font-medium hover:bg-[#4338CA]"
         >
           Return to Portal Home
         </Link>
@@ -180,7 +181,14 @@ export default function App() {
     <ErrorBoundary>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/login/super-admin" element={<LoginPage portal="superadmin" />} />
+        <Route path="/login/administrator" element={<LoginPage portal="admin" />} />
+        <Route path="/login/management" element={<LoginPage portal="management" />} />
+        <Route path="/login/sales" element={<LoginPage portal="sales" />} />
+        <Route path="/login/inventory" element={<LoginPage portal="inventory" />} />
+        <Route path="/login/accounts" element={<LoginPage portal="accounts" />} />
         <Route path="/retail/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<RoleHomeRedirect />} />
           <Route path="dashboard" element={<Suspense fallback={<PageFallback />}><DashboardPage /></Suspense>} />

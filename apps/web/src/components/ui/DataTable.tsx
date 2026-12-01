@@ -212,7 +212,7 @@ export function DataTable<T>({
         <div className="flex items-center gap-2 text-xs text-slate-500">
           {selectable && selectedIds.length > 0 ? (
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-medium text-teal-700 tabular-nums">
+              <span className="font-medium text-indigo-700 tabular-nums">
                 {selectedIds.length} selected
               </span>
               {bulkActions && bulkActions(selectedRows)}
@@ -259,7 +259,7 @@ export function DataTable<T>({
                           type="checkbox"
                           checked={!hiddenCols.has(c.id)}
                           onChange={() => toggleColumn(c.id)}
-                          className="rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                         />
                         <span className="truncate">{c.header}</span>
                       </label>
@@ -295,7 +295,7 @@ export function DataTable<T>({
                     checked={allSelectedOnPage}
                     onChange={toggleSelectAll}
                     aria-label="Select all rows on page"
-                    className="rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                 </th>
               )}
@@ -317,9 +317,9 @@ export function DataTable<T>({
                       <span>{col.header}</span>
                       {sortId === col.id ? (
                         sortDir === 'asc' ? (
-                          <ArrowUp className="w-3.5 h-3.5 text-teal-600" />
+                          <ArrowUp className="w-3.5 h-3.5 text-indigo-600" />
                         ) : (
-                          <ArrowDown className="w-3.5 h-3.5 text-teal-600" />
+                          <ArrowDown className="w-3.5 h-3.5 text-indigo-600" />
                         )
                       ) : (
                         <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
@@ -343,7 +343,7 @@ export function DataTable<T>({
                   className={cn(
                     'transition-colors',
                     onRowClick && 'cursor-pointer hover:bg-slate-50',
-                    isSelected && 'bg-teal-50/50'
+                    isSelected && 'bg-indigo-50/50'
                   )}
                 >
                   {selectable && (
@@ -356,7 +356,7 @@ export function DataTable<T>({
                         checked={isSelected}
                         onChange={() => toggleRow(id)}
                         aria-label={`Select row ${id}`}
-                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                       />
                     </td>
                   )}
@@ -420,7 +420,7 @@ export function DataTable<T>({
                 className={cn(
                   'px-2 py-1 rounded border text-xs tabular-nums',
                   pageSize === sz
-                    ? 'bg-teal-600 text-white border-teal-600'
+                    ? 'bg-indigo-600 text-white border-teal-600'
                     : 'bg-white border-slate-200 hover:bg-slate-50'
                 )}
               >

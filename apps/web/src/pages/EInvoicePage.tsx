@@ -119,7 +119,7 @@ export function EInvoicePage() {
               key={st}
               type="button"
               onClick={() => setStatus(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${status === st ? 'bg-[#193B2D] text-white' : 'bg-slate-100 text-slate-600'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium ${status === st ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-slate-600'}`}
             >
               {st}
             </button>

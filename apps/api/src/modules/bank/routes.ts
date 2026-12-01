@@ -808,7 +808,7 @@ bankRoutes.get('/e-invoices/:saleId/payload', requirePermission('bank_gst.view')
         Version: '1.1',
         TranDtls: { TaxSch: 'GST', SupTyp: 'B2B' },
         DocDtls: { Typ: 'INV', No: sale.document_number, Dt: String(sale.created_at).slice(0, 10) },
-        SellerDtls: { Gstin: store.gstin || '', LglNm: store.name || 'Forty V Store', Addr1: store.address || '' },
+        SellerDtls: { Gstin: store.gstin || '', LglNm: store.name || 'SoleControl Store', Addr1: store.address || '' },
         BuyerDtls: { Gstin: sale.customer_gstin || '', LglNm: sale.customer_name || '', Addr1: sale.customer_address || '' },
         ValDtls: {
           AssVal: taxable,

@@ -95,7 +95,7 @@ export function DatePicker({
         onClick={() => !disabled && setOpen((o) => !o)}
         className={cn(
           'w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-sm text-left flex items-center justify-between gap-2 transition-colors',
-          'hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600',
+          'hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600',
           'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed'
         )}
       >
@@ -151,9 +151,9 @@ export function DatePicker({
                   className={cn(
                     'h-8 w-8 mx-auto rounded-md text-xs tabular-nums flex items-center justify-center transition-colors',
                     isSelected
-                      ? 'bg-teal-600 text-white font-semibold'
+                      ? 'bg-indigo-600 text-white font-semibold'
                       : isToday
-                      ? 'bg-teal-50 text-teal-700 font-semibold'
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
                       : 'text-slate-700 hover:bg-slate-100'
                   )}
                 >
@@ -170,7 +170,7 @@ export function DatePicker({
                 onChange(toISODate(new Date()))
                 setOpen(false)
               }}
-              className="text-xs font-medium text-teal-700 hover:underline"
+              className="text-xs font-medium text-indigo-700 hover:underline"
             >
               Today
             </button>

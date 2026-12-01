@@ -276,7 +276,7 @@ export function UsersPage() {
             disabled={!!editingUser}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="priya@fortyv.local"
+            placeholder="priya@solecontrol.local"
             className={inputBaseClass}
           />
         </FormField>

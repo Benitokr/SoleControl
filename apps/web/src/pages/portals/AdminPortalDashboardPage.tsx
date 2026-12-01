@@ -46,7 +46,7 @@ export function AdminPortalDashboardPage() {
         <StatCard label="Master setup" value="Ready" icon={<Database className="w-4 h-4" />} />
       </div>
 
-      <div className="bg-white rounded-xl border border-[#E4E5DC] p-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'Company & Stores', to: '/company' },
           { label: 'Users', to: '/users' },

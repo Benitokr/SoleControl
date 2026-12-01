@@ -64,7 +64,7 @@ export async function authenticate(req: AuthRequest, _res: Response, next: NextF
       roleName: user.role?.name || '',
       permissions,
       storeId: store?.id || '',
-      storeName: store?.name || 'Forty V Flagship',
+      storeName: store?.name || 'SoleControl Flagship',
       accessibleStoreIds: user.userLocations?.length ? (user.userLocations || []).map((ul: any) => ul.storeId) : (store ? [store.id] : [])
     };
 
