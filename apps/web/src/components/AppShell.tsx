@@ -596,27 +596,9 @@ export function AppShell() {
               <span className="text-[#6E6E73] hidden sm:inline">{routeMeta.group}</span>
               <span className="text-[#E5E7EB] hidden sm:inline">/</span>
               <span className="font-semibold text-[#1D1D1F] truncate">{routeMeta.title}</span>
-              {user?.roleCode === 'SUPER_ADMIN' ? (
-                <select
-                  aria-label="Switch Portal View"
-                  value={activePortal.id}
-                  onChange={(e) => {
-                    const target = PORTAL_CONFIGS[e.target.value as keyof typeof PORTAL_CONFIGS]
-                    if (target) navigate(target.homePath)
-                  }}
-                  className="hidden lg:inline-flex h-7 px-2.5 rounded-full text-[11px] font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#6366F1]/40 focus:outline-none"
-                >
-                  <option value="superadmin">Super Admin Portal</option>
-                  <option value="management">Management Portal</option>
-                  <option value="sales">Sales Executive Portal</option>
-                  <option value="inventory">Inventory Portal</option>
-                  <option value="accounts">Accounts Portal</option>
-                </select>
-              ) : (
-                <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-[#EEF2FF] text-[#4F46E5]">
-                  {activePortal.shortLabel}
-                </span>
-              )}
+              <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-[#EEF2FF] text-[#4F46E5]">
+                {activePortal.shortLabel}
+              </span>
             </div>
           </div>
 
