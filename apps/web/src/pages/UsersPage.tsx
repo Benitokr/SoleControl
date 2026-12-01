@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Users, Plus, KeyRound, UserX } from 'lucide-react'
+import { Users, Plus, KeyRound, UserX, UserCheck, ExternalLink } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatDateTimeIN, getApiErrorMessage } from '../lib/format'
 import {
@@ -11,11 +11,25 @@ import {
 
 const ROLE_DESCRIPTIONS: Record<string, string> = {
   SUPER_ADMIN: 'Full system access including security settings, accounting, and role management.',
-  ADMINISTRATOR: 'Manages daily store operations, master data, purchases, and staff.',
-  MANAGEMENT: 'Read-only executive access to dashboards, reports, insights, and audit logs.',
-  SALES_EXECUTIVE: 'Operates POS billing, customer lookup, and returns.',
-  ACCOUNTS_USER: 'Manages journals, vendor payments, bank reconciliation, and GST registers.',
-  INVENTORY_USER: 'Manages warehouse stock, GRN receiving, transfers, and physical audits.',
+  ADMINISTRATOR: 'Legacy role mapped to the Management Portal.',
+  MANAGEMENT: 'Executive access to dashboards, reports, insights, approvals, and audit logs.',
+  SALES_EXECUTIVE: 'Operates POS billing, barcode scan, stock lookup, customer CRM, and returns.',
+  ACCOUNTS_USER: 'Manages journals, vendor payments, bank reconciliation, cheques, and GST registers.',
+  INVENTORY_USER: 'Manages warehouse stock, GRN receiving, racks, barcodes, transfers, and audits.',
+}
+
+const PORTAL_LOGIN_MAP: Record<string, { label: string; path: string }> = {
+  SUPER_ADMIN: { label: 'Super Admin Portal', path: '/login/super-admin' },
+  INVENTORY_USER: { label: 'Inventory Portal', path: '/login/inventory' },
+  ACCOUNTS_USER: { label: 'Accounts Portal', path: '/login/accounts' },
+  MANAGEMENT: { label: 'Management Portal', path: '/login/management' },
+  ADMINISTRATOR: { label: 'Management Portal (Legacy)', path: '/login/management' },
+  SALES_EXECUTIVE: { label: 'Sales Executive Portal', path: '/login/sales' },
+}
+
+function isUserActive(u: any): boolean {
+  if (u?.status) return String(u.status).toUpperCase() === 'ACTIVE'
+  return u?.isActive !== false && u?.is_active !== false
 }
 
 export function UsersPage() {
@@ -30,6 +44,7 @@ export function UsersPage() {
   const [phone, setPhone] = useState('')
   const [roleId, setRoleId] = useState('')
   const [password, setPassword] = useState('')
+  const [resetPwdValue, setResetPwdValue] = useState('')
 
   const [confirmDeactivate, setConfirmDeactivate] = useState<any | null>(null)
 
@@ -45,11 +60,15 @@ export function UsersPage() {
 
   const users: any[] = Array.isArray(usersData) ? usersData : []
   const roles: any[] = Array.isArray(rolesData) ? rolesData : []
+  const assignableRoles = useMemo(
+    () => roles.filter((r) => String(r.code || '').toUpperCase() !== 'ADMINISTRATOR'),
+    [roles]
+  )
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return users.filter((u) => {
-      const active = u.isActive !== false && u.is_active !== false
+      const active = isUserActive(u)
       if (statusFilter === 'ACTIVE' && !active) return false
       if (statusFilter === 'INACTIVE' && active) return false
       if (!q) return true
@@ -62,6 +81,7 @@ export function UsersPage() {
 
   const selectedRoleObj = roles.find((r) => r.id === roleId)
   const roleCode = String(selectedRoleObj?.code || '').toUpperCase()
+  const portalTarget = PORTAL_LOGIN_MAP[roleCode]
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -76,13 +96,13 @@ export function UsersPage() {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim() || undefined,
-        roleId: roleId || roles[0]?.id,
-        password: password || 'Welcome@123',
+        roleId: roleId || assignableRoles[0]?.id || roles[0]?.id,
+        password: password.trim() || 'Welcome@123',
       })
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] })
-      toast.success(editingUser ? 'User updated' : 'User created')
+      toast.success(editingUser ? 'User updated' : 'User created for portal access')
       setShowDrawer(false)
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to save user')),
@@ -98,13 +118,33 @@ export function UsersPage() {
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to deactivate user')),
   })
 
+  const reactivateMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/users/${id}/reactivate`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] })
+      toast.success('User reactivated')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to reactivate user')),
+  })
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
+      api.post(`/users/${id}/reset-password`, { newPassword }),
+    onSuccess: () => {
+      toast.success('Password reset successfully; user must change it at next login')
+      setResetPwdValue('')
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to reset password')),
+  })
+
   const openAdd = () => {
     setEditingUser(null)
     setName('')
     setEmail('')
     setPhone('')
-    setRoleId(roles[0]?.id || '')
+    setRoleId(assignableRoles[0]?.id || roles[0]?.id || '')
     setPassword('')
+    setResetPwdValue('')
     setShowDrawer(true)
   }
 
@@ -115,6 +155,7 @@ export function UsersPage() {
     setPhone(u.phone || '')
     setRoleId(u.roleId || u.role_id || u.role?.id || '')
     setPassword('')
+    setResetPwdValue('')
     setShowDrawer(true)
   }
 
@@ -133,14 +174,23 @@ export function UsersPage() {
     },
     {
       id: 'role',
-      header: 'Role',
+      header: 'Role & Portal Login',
       sortable: true,
       accessor: (r) => r.role?.name || r.roleName || r.role_name || '',
-      cell: (r) => (
-        <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-          {r.role?.name || r.roleName || r.role_name || 'Staff'}
-        </span>
-      ),
+      cell: (r) => {
+        const code = String(r.role?.code || '').toUpperCase()
+        const portal = PORTAL_LOGIN_MAP[code]
+        return (
+          <div className="space-y-0.5">
+            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded inline-block">
+              {r.role?.name || r.roleName || r.role_name || 'Staff'}
+            </span>
+            {portal && (
+              <p className="text-[11px] font-mono text-indigo-600">{portal.path}</p>
+            )}
+          </div>
+        )
+      },
     },
     {
       id: 'lastLogin',
@@ -155,29 +205,42 @@ export function UsersPage() {
       id: 'status',
       header: 'Status',
       cell: (r) => (
-        <StatusBadge status={r.isActive === false || r.is_active === false ? 'INACTIVE' : 'ACTIVE'} />
+        <StatusBadge status={isUserActive(r) ? 'ACTIVE' : 'INACTIVE'} />
       ),
     },
     {
       id: 'actions',
       header: 'Actions',
       align: 'right',
-      cell: (r) => (
-        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="outline" onClick={() => openEdit(r)}>
-            Edit
-          </Button>
-          {r.role?.code !== 'SUPER_ADMIN' && r.isActive !== false && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setConfirmDeactivate(r)}
-              title="Deactivate user"
-              icon={<UserX className="w-3.5 h-3.5 text-red-600" />}
-            />
-          )}
-        </div>
-      ),
+      cell: (r) => {
+        const active = isUserActive(r)
+        return (
+          <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <Button size="sm" variant="outline" onClick={() => openEdit(r)}>
+              Edit
+            </Button>
+            {active ? (
+              r.role?.code !== 'SUPER_ADMIN' && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setConfirmDeactivate(r)}
+                  title="Deactivate user"
+                  icon={<UserX className="w-3.5 h-3.5 text-red-600" />}
+                />
+              )
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => reactivateMutation.mutate(r.id)}
+                title="Reactivate user"
+                icon={<UserCheck className="w-3.5 h-3.5 text-emerald-600" />}
+              />
+            )}
+          </div>
+        )
+      },
     },
   ]
 
@@ -203,12 +266,12 @@ export function UsersPage() {
           {
             key: 'ACTIVE',
             label: 'Active',
-            count: users.filter((u) => u.isActive !== false && u.is_active !== false).length,
+            count: users.filter((u) => isUserActive(u)).length,
           },
           {
             key: 'INACTIVE',
             label: 'Inactive',
-            count: users.filter((u) => u.isActive === false || u.is_active === false).length,
+            count: users.filter((u) => !isUserActive(u)).length,
           },
         ]}
         activeChip={statusFilter}
@@ -252,6 +315,10 @@ export function UsersPage() {
                   toast.error('Name and email are required')
                   return
                 }
+                if (!editingUser && password.trim() && password.trim().length < 8) {
+                  toast.error('Initial password must be at least 8 characters')
+                  return
+                }
                 saveMutation.mutate()
               }}
             >
@@ -292,20 +359,40 @@ export function UsersPage() {
         </FormField>
 
         <FormField
-          label="Role"
+          label="Role & Portal Access"
           required
-          helperText={ROLE_DESCRIPTIONS[roleCode] || 'Select the access role for this user.'}
+          helperText={ROLE_DESCRIPTIONS[roleCode] || 'Select the portal role for this user.'}
         >
           <SearchableCombobox
-            options={roles.map((r) => ({ value: r.id, label: r.name, sublabel: r.code }))}
+            options={(editingUser ? roles : assignableRoles).map((r) => {
+              const p = PORTAL_LOGIN_MAP[String(r.code || '').toUpperCase()]
+              return {
+                value: r.id,
+                label: r.name,
+                sublabel: p ? `${r.code} · ${p.path}` : r.code,
+              }
+            })}
             value={roleId}
             onChange={setRoleId}
             placeholder="Select role…"
           />
         </FormField>
 
+        {portalTarget && (
+          <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/70 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <p className="font-semibold text-indigo-950">{portalTarget.label}</p>
+              <p className="text-indigo-700 font-mono text-[11px]">{portalTarget.path}</p>
+            </div>
+            <ExternalLink className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          </div>
+        )}
+
         {!editingUser && (
-          <FormField label="Initial password" helperText="User will be asked to change this at first login.">
+          <FormField
+            label="Initial password"
+            helperText="Minimum 8 characters (defaults to Welcome@123 if left blank). User must change it on first login."
+          >
             <input
               type="password"
               value={password}
@@ -317,15 +404,33 @@ export function UsersPage() {
         )}
 
         {editingUser && (
-          <div className="pt-3 border-t border-slate-200">
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<KeyRound className="w-3.5 h-3.5" />}
-              onClick={() => toast.info('Password reset link/action queued for user')}
-            >
-              Reset Password
-            </Button>
+          <div className="pt-3 border-t border-slate-200 space-y-2.5">
+            <FormField label="Reset Password" helperText="Set a temporary password (min 6 characters).">
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  value={resetPwdValue}
+                  onChange={(e) => setResetPwdValue(e.target.value)}
+                  placeholder="Enter new temporary password"
+                  className={inputBaseClass}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={resetPasswordMutation.isPending}
+                  icon={<KeyRound className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    if (resetPwdValue.trim().length < 6) {
+                      toast.error('New password must be at least 6 characters')
+                      return
+                    }
+                    resetPasswordMutation.mutate({ id: editingUser.id, newPassword: resetPwdValue.trim() })
+                  }}
+                >
+                  Reset
+                </Button>
+              </div>
+            </FormField>
           </div>
         )}
       </Drawer>
