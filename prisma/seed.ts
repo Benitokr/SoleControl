@@ -13,7 +13,7 @@ async function main() {
     update: {},
     create: {
       code: 'STORE-01',
-      name: 'Forty V Flagship - Coimbatore',
+      name: 'SoleControl Demo Store',
       address: '155, Balaji Nagar, IOB Colony, BU Post, CBE - 46',
       gstin: '33AAAAA0000A1Z5',
       isActive: true
@@ -185,7 +185,7 @@ async function main() {
     update: {},
     create: {
       id: 'default-profile',
-      legalName: 'Forty V Footwear Private Limited',
+      legalName: 'SoleControl Retail Private Limited',
       tradeName: 'SoleControl Retail',
       address: '155, Balaji Nagar, IOB Colony, BU Post, CBE - 46',
       phone: '+91 98765 43210',

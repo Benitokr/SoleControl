@@ -39,4 +39,4 @@ export function FormField({
 }
 
 export const inputBaseClass =
-  'w-full h-9 px-3 text-sm bg-white text-slate-900 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600 disabled:bg-slate-50 disabled:text-slate-500 transition-colors'
+  'w-full h-10 px-3.5 text-sm bg-white text-[#1D1D1F] border border-slate-200 rounded-xl placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500 transition-colors'

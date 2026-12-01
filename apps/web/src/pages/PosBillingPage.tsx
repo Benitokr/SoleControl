@@ -359,21 +359,26 @@ export function PosBillingPage() {
     .reduce((sum: number, s: any) => sum + Number(s.total_amount || s.totalAmount || 0), 0)
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8FA]">
-      {/* POS Top Bar */}
-      <header className="h-14 bg-[#0F172A] text-white px-4 flex items-center justify-between gap-3 shrink-0">
+    <div className="flex flex-col gap-4">
+      {/* Integrated POS Toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigate('/sales')}
-            className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+            className="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Exit POS
+            Sales History
           </button>
-          <div className="hidden sm:flex items-center gap-2">
-            <ShoppingBag className="w-4 h-4 text-teal-400" />
-            <span className="text-sm font-semibold">Point of Sale</span>
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+            <div>
+              <h1 className="text-sm font-semibold text-[#1D1D1F] leading-tight">POS Billing</h1>
+              <p className="text-[11px] text-[#6E6E73]">Scan barcode or pick size &amp; colour</p>
+            </div>
           </div>
         </div>
 
@@ -384,7 +389,7 @@ export function PosBillingPage() {
               key={h.id}
               type="button"
               onClick={() => handleResumeHold(h)}
-              className="h-8 px-2.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-amber-500/30"
+              className="h-8 px-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-amber-100"
             >
               <PlayCircle className="w-3.5 h-3.5" />
               {h.label}
@@ -393,25 +398,22 @@ export function PosBillingPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden xl:inline text-[11px] text-slate-400 mr-2">
-            F2 Scan · F4 Pay · F8 Hold
-          </span>
           <button
             type="button"
             onClick={() => setShowEodModal(true)}
-            className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium inline-flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[#1D1D1F] text-xs font-medium inline-flex items-center gap-1.5 shadow-xs"
           >
-            <Calculator className="w-3.5 h-3.5 text-teal-400" />
-            <span className="hidden sm:inline">Day Close</span>
+            <Calculator className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Day Close</span>
           </button>
         </div>
-      </header>
+      </div>
 
       {/* Main 2-column POS workspace */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Zone: Scan/Search + Catalogue */}
-        <div className="lg:col-span-7 xl:col-span-8 p-4 flex flex-col gap-4 overflow-y-auto">
-          <div className="bg-white rounded-lg border border-slate-200 p-3 space-y-3">
+        <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-xs space-y-3">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -422,7 +424,7 @@ export function PosBillingPage() {
                 onChange={(e) => setScanQuery(e.target.value)}
                 onKeyDown={handleScanKeyDown}
                 placeholder="Scan barcode, type SKU, or search article name… (Press Enter for exact barcode)"
-                className="w-full h-11 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-teal-600"
+                className="w-full h-11 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
 
@@ -480,7 +482,7 @@ export function PosBillingPage() {
         </div>
 
         {/* Right Zone: Cart, Customer, Totals & Pay */}
-        <div className="lg:col-span-5 xl:col-span-4 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col justify-between">
+        <div className="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between overflow-hidden">
           <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-slate-900">Current Bill</span>

@@ -6,7 +6,7 @@ import {
   ArrowLeftRight, Hourglass, PackageX, Truck, HeartHandshake,
   BadgePercent, BookOpen, Wallet, Landmark, BarChart3, ScrollText,
   Plug, ChevronLeft, ChevronRight, ChevronDown, Bell, LogOut, Search,
-  Menu, X, ShoppingBag, Activity, Lightbulb, ClipboardList, Command,
+  Menu, X, ShoppingBag, Activity, Lightbulb, ClipboardList,
   Home, Keyboard, WifiOff, Plus,
 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
@@ -170,8 +170,6 @@ export function AppShell() {
   const [paletteQuery, setPaletteQuery] = useState('')
   const [activeStoreId, setActiveStoreId] = useState('')
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
-
-  const isFullScreenPos = location.pathname === '/sales/pos'
   const routeMeta = useMemo(() => {
     const base = ROUTE_META[location.pathname] || { title: 'SoleControl', group: 'Overview' }
     const params = new URLSearchParams(location.search)
@@ -215,7 +213,13 @@ export function AppShell() {
 
   const { data: storesData } = useQuery({
     queryKey: ['stores'],
-    queryFn: () => api.get('/company/stores').then((r) => r.data?.data ?? []),
+    queryFn: () =>
+      api.get('/company/stores').then((r) =>
+        (r.data?.data ?? []).map((st: any) => ({
+          ...st,
+          name: /forty\s*v/i.test(String(st?.name || '')) ? 'SoleControl Demo Store' : st.name,
+        }))
+      ),
   })
 
   const { data: alertsData } = useQuery({
@@ -364,20 +368,6 @@ export function AppShell() {
       logout()
       navigate('/login')
     }
-  }
-
-  if (isFullScreenPos) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA]">
-        {!isOnline && (
-          <div className="bg-red-600 text-white text-xs font-medium px-4 py-1.5 text-center flex items-center justify-center gap-2">
-            <WifiOff className="w-3.5 h-3.5" />
-            You&apos;re offline. Saving bills is disabled until your connection returns.
-          </div>
-        )}
-        <Outlet />
-      </div>
-    )
   }
 
   const renderSidebarContent = (isMobile = false) => (
@@ -604,9 +594,6 @@ export function AppShell() {
             >
               <Search className="w-3.5 h-3.5 text-[#6E6E73]" />
               <span className="hidden md:inline">Search or jump…</span>
-              <kbd className="hidden md:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium bg-white border border-[#E5E7EB] rounded-full text-[#6E6E73]">
-                <Command className="w-2.5 h-2.5" />K
-              </kbd>
             </button>
 
             {activeStores.length > 1 ? (

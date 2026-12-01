@@ -233,7 +233,7 @@ export function CustomersPage() {
         open={showAddDrawer}
         onClose={() => setShowAddDrawer(false)}
         title="Add Customer"
-        subtitle="Name and phone number are required."
+        subtitle="Create a retail or B2B customer profile with optional GSTIN and credit limit."
         isDirty={Boolean(name || phone || email || address || gstin || creditLimit > 0)}
         footer={
           <>
@@ -242,8 +242,25 @@ export function CustomersPage() {
               variant="primary"
               loading={createMutation.isPending}
               onClick={() => {
-                if (!name.trim() || !phone.trim()) {
-                  toast.error('Name and phone are required')
+                const cleanName = name.trim()
+                const cleanPhone = phone.trim()
+                const cleanEmail = email.trim()
+                const cleanGstin = gstin.trim().toUpperCase()
+                if (cleanName.length < 2) {
+                  toast.error('Customer full name must be at least 2 characters')
+                  return
+                }
+                const digits = cleanPhone.replace(/\D/g, '')
+                if (/[a-zA-Z]/.test(cleanPhone) || digits.length < 10 || digits.length > 15) {
+                  toast.error('Mobile number must contain 10–15 digits and no letters')
+                  return
+                }
+                if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                  toast.error('Please enter a valid email address')
+                  return
+                }
+                if (cleanGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(cleanGstin)) {
+                  toast.error('GSTIN must be a valid 15-character format')
                   return
                 }
                 createMutation.mutate()
@@ -254,24 +271,28 @@ export function CustomersPage() {
           </>
         }
       >
-        <FormField label="Full name" required>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ananya Iyer" className={inputBaseClass} />
-        </FormField>
-        <FormField label="Mobile number" required>
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" className={inputBaseClass} />
-        </FormField>
-        <FormField label="Email">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Optional" className={inputBaseClass} />
-        </FormField>
-        <FormField label="GSTIN">
-          <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="Optional 15-digit GSTIN" className={`${inputBaseClass} font-mono`} />
-        </FormField>
-        <FormField label="Credit limit">
-          <MoneyInput value={creditLimit} onChange={setCreditLimit} />
-        </FormField>
-        <FormField label="Address">
-          <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional billing/delivery address" className="w-full p-3 text-sm bg-white border border-slate-200 rounded-lg" />
-        </FormField>
+        <div className="space-y-4">
+          <FormField label="Full name" required>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Arun Kumar" className={inputBaseClass} />
+          </FormField>
+          <FormField label="Mobile number" required helperText="10–15 digits, numbers only">
+            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" className={`${inputBaseClass} font-mono`} />
+          </FormField>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField label="Email">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Optional" className={inputBaseClass} />
+            </FormField>
+            <FormField label="GSTIN">
+              <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="Optional 15-char GSTIN" className={`${inputBaseClass} font-mono`} />
+            </FormField>
+          </div>
+          <FormField label="Credit limit">
+            <MoneyInput value={creditLimit} onChange={setCreditLimit} />
+          </FormField>
+          <FormField label="Address">
+            <textarea rows={2} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional billing/delivery address" className="w-full p-3 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500" />
+          </FormField>
+        </div>
       </Drawer>
 
       <Drawer
