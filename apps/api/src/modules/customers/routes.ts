@@ -31,17 +31,45 @@ customerRoutes.use(requireAuth);
 customerRoutes.get('/', requirePermission('customers.view'), async (req, res, next) => {
   try {
     const { page = '1', pageSize = '50', search, isActive } = req.query as Record<string, string>;
-    const pg = Number(page);
-    const ps = Number(pageSize);
-    const where: Record<string, unknown> = {};
-    if (search) where.name = { contains: search };
-    if (isActive !== undefined) where.isActive = isActive === 'true';
-
-    const [customers, total] = await Promise.all([
-      prisma.customer.findMany({ where, orderBy: { name: 'asc' }, skip: (pg - 1) * ps, take: ps }),
-      prisma.customer.count({ where }),
+    const pg = Math.max(1, Number(page) || 1);
+    const ps = Math.min(200, Math.max(1, Number(pageSize) || 50));
+    const pglite = getPGlite();
+    const conds: string[] = [];
+    const params: unknown[] = [];
+    let idx = 1;
+    if (search) { conds.push(`LOWER(c.name) LIKE $${idx++}`); params.push(`%${search.toLowerCase()}%`); }
+    if (isActive !== undefined) { conds.push(`c.is_active = $${idx++}`); params.push(isActive === 'true'); }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const [countRes, rowsRes] = await Promise.all([
+      pglite.query(`SELECT COUNT(*) as cnt FROM "customers" c ${where}`, params),
+      pglite.query(
+        `SELECT c.*,
+                COALESCE(s_agg.invoice_spend, 0)::numeric(14,2) as computed_lifetime_value,
+                COALESCE(s_agg.invoice_count, 0)::int as invoice_count
+           FROM "customers" c
+           LEFT JOIN (
+             SELECT customer_id,
+                    SUM(total_amount) as invoice_spend,
+                    COUNT(*) as invoice_count
+               FROM "sales"
+              WHERE status NOT IN ('VOID', 'VOIDED', 'CANCELLED') AND customer_id IS NOT NULL
+              GROUP BY customer_id
+           ) s_agg ON s_agg.customer_id = c.id
+           ${where}
+           ORDER BY c.name ASC
+           LIMIT $${idx++} OFFSET $${idx}`,
+        [...params, ps, (pg - 1) * ps]
+      ),
     ]);
-    res.json({ data: customers, meta: { total, page: pg, pageSize: ps } });
+    const customers = (rowsRes.rows as any[]).map((c) => ({
+      ...c,
+      lifetimeValue: Number(c.computed_lifetime_value || 0),
+      lifetime_value: Number(c.computed_lifetime_value || 0),
+      creditOutstanding: Number(c.credit_outstanding || 0),
+      creditLimit: Number(c.credit_limit || 0),
+      isActive: c.is_active !== false,
+    }));
+    res.json({ data: customers, meta: { total: Number((countRes.rows[0] as any)?.cnt || 0), page: pg, pageSize: ps } });
   } catch (err) { next(err); }
 });
 

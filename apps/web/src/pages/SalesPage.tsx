@@ -71,10 +71,16 @@ export function SalesPage() {
     })
   }, [sales, search, statusFilter])
 
-  const totalRevenue = sales.reduce((acc, s) => acc + Number(s.total_amount ?? s.totalAmount ?? 0), 0)
-  const avgBill = sales.length > 0 ? totalRevenue / sales.length : 0
+  const eligibleSales = sales.filter(
+    (s) => !['VOID', 'VOIDED', 'CANCELLED'].includes(String(s.status || '').toUpperCase())
+  )
+  const totalRevenue = eligibleSales.reduce((acc, s) => {
+    const val = Number(s.total_amount ?? s.totalAmount ?? 0)
+    return acc + (Number.isFinite(val) ? val : 0)
+  }, 0)
+  const avgBill = eligibleSales.length > 0 ? totalRevenue / eligibleSales.length : 0
   const returnedCount = sales.filter((s) =>
-    ['RETURNED', 'PARTIALLY_RETURNED', 'VOIDED', 'CANCELLED'].includes(String(s.status || '').toUpperCase())
+    ['RETURNED', 'PARTIALLY_RETURNED', 'VOID', 'VOIDED', 'CANCELLED'].includes(String(s.status || '').toUpperCase())
   ).length
 
   const returnMutation = useMutation({
@@ -167,8 +173,12 @@ export function SalesPage() {
       id: 'mode',
       header: 'Payment mode',
       sortable: true,
-      accessor: (r) => r.payment_mode || r.paymentMode || 'UPI',
-      cell: (r) => <span className="text-slate-700">{r.payment_mode || r.paymentMode || 'UPI'}</span>,
+      accessor: (r) => r.payment_mode || r.paymentMode || (Number(r.credit_amount ?? r.creditAmount ?? 0) > 0 ? 'CREDIT' : 'CASH'),
+      cell: (r) => (
+        <span className="text-slate-700">
+          {r.payment_mode || r.paymentMode || (Number(r.credit_amount ?? r.creditAmount ?? 0) > 0 ? 'CREDIT' : 'CASH')}
+        </span>
+      ),
     },
     {
       id: 'total',
@@ -213,7 +223,7 @@ export function SalesPage() {
       <HubTabs
         tabs={[
           { key: 'overview', label: 'Overview', active: activeTab === 'overview', onClick: () => setSearchParams({ tab: 'overview' }) },
-          { key: 'pos', label: 'POS Billing', to: '/sales/pos' },
+          ...(canCreateSale ? [{ key: 'pos', label: 'POS Billing', to: '/sales/pos' }] : []),
           { key: 'history', label: 'Sales History & Returns', active: activeTab === 'history', onClick: () => setSearchParams({}) },
           { key: 'customers', label: 'Customers', to: '/customers' },
           { key: 'offers', label: 'Offers & Discounts', to: '/offers' },

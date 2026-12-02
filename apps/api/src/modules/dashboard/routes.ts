@@ -58,7 +58,7 @@ dashboardRoutes.get('/kpis', async (req, res, next) => {
       pglite.query(
         `SELECT COALESCE(SUM(total_amount),0) as period_sales, COUNT(*) as period_txns
          FROM sales
-         WHERE ${sqlFilter} AND status NOT IN ('VOID','CANCELLED')${salesStoreClause}`,
+         WHERE ${sqlFilter} AND status NOT IN ('VOID','VOIDED','CANCELLED')${salesStoreClause}`,
         salesParams
       ),
       pglite.query(
@@ -74,7 +74,12 @@ dashboardRoutes.get('/kpis', async (req, res, next) => {
         stockParams
       ),
       pglite.query(
-        `SELECT COUNT(*) as low_cnt FROM stock_balances WHERE quantity > 0 AND quantity <= 5${stockStoreClause}`,
+        `SELECT COUNT(*) as low_cnt FROM (
+           SELECT variant_id FROM stock_balances
+           WHERE quantity > 0${stockStoreClause}
+           GROUP BY variant_id
+           HAVING SUM(quantity) > 0 AND SUM(quantity) <= 5
+         ) t`,
         stockParams
       ),
       pglite.query(
@@ -144,10 +149,12 @@ dashboardRoutes.get('/kpis', async (req, res, next) => {
     res.json({
       data: {
         period,
+        revenue: todaySales,
         todaySales,
         todayTransactions,
         averageBillValue: todayTransactions > 0 ? todaySales / todayTransactions : 0,
         totalStock,
+        totalStockUnits: totalStock,
         availableStock: Math.max(0, totalStock - displayStock - damagedStock),
         displayStock,
         damagedStock,

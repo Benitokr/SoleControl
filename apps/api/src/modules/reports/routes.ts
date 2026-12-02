@@ -13,17 +13,47 @@ reportsRoutes.get('/sales', requirePermission('reports.view'), async (req, res, 
   try {
     const pglite = getPGlite();
     const { startDate, endDate, status } = req.query as Record<string, string>;
-    let where = "WHERE s.status != 'VOID'";
+    let where = "WHERE s.status NOT IN ('VOID', 'VOIDED', 'CANCELLED')";
     const params: unknown[] = [];
     let idx = 1;
-    if (startDate) { where += ` AND s.created_at >= $${idx++}`; params.push(startDate); }
-    if (endDate) { where += ` AND s.created_at <= $${idx++}`; params.push(endDate); }
+    if (startDate) { where += ` AND DATE(s.created_at) >= $${idx++}::date`; params.push(startDate); }
+    if (endDate) { where += ` AND DATE(s.created_at) <= $${idx++}::date`; params.push(endDate); }
     if (status) { where += ` AND s.status = $${idx++}`; params.push(status); }
     const r = await pglite.query(
-      `SELECT s.document_number as doc_number, c.name as customer, s.created_at as sale_date, s.total_amount, s.paid_amount, s.status, s.payment_mode FROM sales s LEFT JOIN customers c ON s.customer_id=c.id ${where} ORDER BY s.created_at DESC LIMIT 500`,
+      `SELECT s.document_number as doc_number,
+              COALESCE(c.name, 'Walk-in Customer') as customer,
+              s.created_at as sale_date,
+              COALESCE(s.subtotal, 0)::numeric(14,2) as subtotal_amount,
+              COALESCE(s.discount_amount, 0)::numeric(14,2) as discount_amount,
+              COALESCE(s.tax_amount, 0)::numeric(14,2) as tax_amount,
+              COALESCE(s.total_amount, 0)::numeric(14,2) as total_amount,
+              LEAST(COALESCE(sp_agg.paid_sum, s.paid_amount, 0), COALESCE(s.total_amount, 0))::numeric(14,2) as paid_amount,
+              GREATEST(0, COALESCE(s.total_amount, 0) - LEAST(COALESCE(sp_agg.paid_sum, s.paid_amount, 0), COALESCE(s.total_amount, 0)))::numeric(14,2) as balance_due,
+              s.status,
+              COALESCE(sp_agg.payment_mode, CASE WHEN s.credit_amount > 0 THEN 'CREDIT' ELSE 'CASH' END) as payment_mode
+         FROM sales s
+         LEFT JOIN customers c ON s.customer_id = c.id
+         LEFT JOIN (
+           SELECT sale_id,
+                  STRING_AGG(DISTINCT payment_mode, ' + ') as payment_mode,
+                  SUM(amount) as paid_sum
+             FROM sale_payments
+            GROUP BY sale_id
+         ) sp_agg ON sp_agg.sale_id = s.id
+         ${where}
+         ORDER BY s.created_at DESC LIMIT 500`,
       params
     );
-    res.json({ data: r.rows });
+    const rows = (r.rows as any[]).map((row) => ({
+      ...row,
+      subtotal_amount: Number(row.subtotal_amount || 0),
+      discount_amount: Number(row.discount_amount || 0),
+      tax_amount: Number(row.tax_amount || 0),
+      total_amount: Number(row.total_amount || 0),
+      paid_amount: Number(row.paid_amount || 0),
+      balance_due: Number(row.balance_due || 0),
+    }));
+    res.json({ data: rows });
   } catch (err) { next(err); }
 });
 
@@ -49,9 +79,33 @@ reportsRoutes.get('/inventory', requirePermission('reports.view'), async (_req, 
   try {
     const pglite = getPGlite();
     const r = await pglite.query(
-      `SELECT pv.sku, pv.barcode, a.name as article, sz.name as size, cl.name as colour, pv.mrp, pv.cost_price as cost, COALESCE(SUM(sb.quantity),0) as qty FROM product_variants pv JOIN articles a ON pv.article_id=a.id JOIN sizes sz ON pv.size_id=sz.id JOIN colours cl ON pv.colour_id=cl.id LEFT JOIN stock_balances sb ON sb.variant_id=pv.id GROUP BY pv.id, pv.sku, pv.barcode, a.name, sz.name, cl.name, pv.mrp, pv.cost_price ORDER BY a.name, sz.name LIMIT 500`
+      `SELECT pv.sku,
+              pv.barcode,
+              a.name as article,
+              sz.name as size,
+              cl.name as colour,
+              COALESCE(SUM(sb.quantity), 0)::int as qty,
+              COALESCE(pv.cost_price, 0)::numeric(14,2) as cost_price,
+              (COALESCE(SUM(sb.quantity), 0) * COALESCE(pv.cost_price, 0))::numeric(14,2) as cost_value,
+              COALESCE(pv.mrp, 0)::numeric(14,2) as mrp,
+              (COALESCE(SUM(sb.quantity), 0) * COALESCE(pv.mrp, 0))::numeric(14,2) as retail_value
+         FROM product_variants pv
+         JOIN articles a ON pv.article_id = a.id
+         JOIN sizes sz ON pv.size_id = sz.id
+         JOIN colours cl ON pv.colour_id = cl.id
+         LEFT JOIN stock_balances sb ON sb.variant_id = pv.id
+         GROUP BY pv.id, pv.sku, pv.barcode, a.name, sz.name, cl.name, pv.mrp, pv.cost_price
+         ORDER BY a.name, sz.name LIMIT 500`
     );
-    res.json({ data: r.rows });
+    const rows = (r.rows as any[]).map((row) => ({
+      ...row,
+      qty: Number(row.qty || 0),
+      cost_price: Number(row.cost_price || 0),
+      cost_value: Number(row.cost_value || 0),
+      mrp: Number(row.mrp || 0),
+      retail_value: Number(row.retail_value || 0),
+    }));
+    res.json({ data: rows });
   } catch (err) { next(err); }
 });
 

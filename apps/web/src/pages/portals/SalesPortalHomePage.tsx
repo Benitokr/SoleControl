@@ -10,19 +10,20 @@ import { PageHeader, StatCard, Button, StatusBadge, inputBaseClass } from '../..
 export function SalesPortalHomePage() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
+  const hasPermission = useAuthStore((s) => s.hasPermission)
   const [skuSearch, setSkuSearch] = useState('')
 
-  const { data: salesData = [] } = useQuery({
+  const { data: salesData = [], isLoading: loadingSales } = useQuery({
     queryKey: ['sales'],
     queryFn: () => api.get('/sales').then((r) => r.data?.data ?? []),
   })
 
-  const { data: stockData = [] } = useQuery({
+  const { data: stockData = [], isLoading: loadingStock } = useQuery({
     queryKey: ['inventory-stock'],
     queryFn: () => api.get('/inventory/stock').then((r) => r.data?.data ?? []),
   })
 
-  const { data: offersData = [] } = useQuery({
+  const { data: offersData = [], isLoading: loadingOffers } = useQuery({
     queryKey: ['offers'],
     queryFn: () => api.get('/offers').then((r) => r.data?.data ?? []),
   })
@@ -30,10 +31,20 @@ export function SalesPortalHomePage() {
   const sales: any[] = Array.isArray(salesData) ? salesData : []
   const stock: any[] = Array.isArray(stockData) ? stockData : []
   const activeOffers = (Array.isArray(offersData) ? offersData : []).filter((o: any) => o.isActive !== false)
+  const distinctInStockSkus = new Set(
+    stock.filter((s) => Number(s.quantity || 0) > 0).map((s) => s.variant_id || s.sku)
+  ).size
 
   const todayStr = new Date().toISOString().slice(0, 10)
-  const todaySales = sales.filter((s) => String(s.created_at || s.createdAt || '').startsWith(todayStr))
-  const todayRevenue = todaySales.reduce((acc, s) => acc + Number(s.total_amount ?? s.totalAmount ?? 0), 0)
+  const todaySales = sales.filter(
+    (s) =>
+      String(s.created_at || s.createdAt || '').startsWith(todayStr) &&
+      !['VOID', 'VOIDED', 'CANCELLED'].includes(String(s.status || '').toUpperCase())
+  )
+  const todayRevenue = todaySales.reduce((acc, s) => {
+    const val = Number(s.total_amount ?? s.totalAmount ?? 0)
+    return acc + (Number.isFinite(val) ? val : 0)
+  }, 0)
 
   const matchingStock = skuSearch.trim()
     ? stock
@@ -51,7 +62,7 @@ export function SalesPortalHomePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome, ${user?.name || 'Sales Executive'}`}
+        title={`Welcome, ${user?.name || user?.email || 'Sales Executive'}`}
         description="Sales Executive Portal · Retail counter billing, size lookup, exchanges, and customer service."
         breadcrumbs={[{ label: 'Sales Executive Portal' }, { label: 'Home' }]}
         primaryAction={
@@ -62,10 +73,10 @@ export function SalesPortalHomePage() {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Today's bills" value={todaySales.length} icon={<Receipt className="w-4 h-4" />} tone="teal" />
-        <StatCard label="Today's turnover" value={formatINR(todayRevenue)} icon={<IndianRupee className="w-4 h-4" />} tone="success" />
-        <StatCard label="Active offers" value={activeOffers.length} icon={<BadgePercent className="w-4 h-4" />} />
-        <StatCard label="In-stock SKUs" value={stock.filter((s) => Number(s.quantity || 0) > 0).length} icon={<Users className="w-4 h-4" />} />
+        <StatCard label="Today's bills" value={loadingSales ? '—' : todaySales.length} icon={<Receipt className="w-4 h-4" />} tone="teal" />
+        <StatCard label="Today's turnover" value={loadingSales ? '—' : formatINR(todayRevenue)} icon={<IndianRupee className="w-4 h-4" />} tone="success" />
+        <StatCard label="Active offers" value={loadingOffers ? '—' : activeOffers.length} icon={<BadgePercent className="w-4 h-4" />} />
+        <StatCard label="In-stock SKUs" value={loadingStock ? '—' : distinctInStockSkus} icon={<Users className="w-4 h-4" />} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -113,13 +124,15 @@ export function SalesPortalHomePage() {
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
               {[
-                { label: 'POS / Billing', desc: 'Counter checkout & invoice', to: '/sales/pos', icon: <ShoppingBag className="w-4 h-4" /> },
-                { label: 'Barcode Scanner', desc: 'Scan product or rack tag', to: '/sales/scan', icon: <Search className="w-4 h-4" /> },
-                { label: 'Rack Locator', desc: 'Find shelf & position', to: '/locations', icon: <ArrowRight className="w-4 h-4" /> },
-                { label: 'Returns & Exchanges', desc: 'Process size swaps', to: '/sales', icon: <Receipt className="w-4 h-4" /> },
-                { label: 'Customers & Credit', desc: 'CRM & credit balances', to: '/customers', icon: <Users className="w-4 h-4" /> },
-                { label: 'Offers & Discounts', desc: 'Active store promos', to: '/offers', icon: <BadgePercent className="w-4 h-4" /> },
-              ].map((q) => (
+                { label: 'POS / Billing', desc: 'Counter checkout & invoice', to: '/sales/pos', icon: <ShoppingBag className="w-4 h-4" />, perm: 'sales.create' },
+                { label: 'Barcode Scanner', desc: 'Scan product or rack tag', to: '/sales/scan', icon: <Search className="w-4 h-4" />, perm: 'sales.view' },
+                { label: 'Rack Locator', desc: 'Find shelf & position', to: '/locations', icon: <ArrowRight className="w-4 h-4" />, perm: 'locations.view' },
+                { label: 'Returns & Exchanges', desc: 'Process size swaps', to: '/sales', icon: <Receipt className="w-4 h-4" />, perm: 'sales.view' },
+                { label: 'Customers & Credit', desc: 'CRM & credit balances', to: '/customers', icon: <Users className="w-4 h-4" />, perm: 'customers.view' },
+                { label: 'Offers & Discounts', desc: 'Active store promos', to: '/offers', icon: <BadgePercent className="w-4 h-4" />, perm: 'offers.view' },
+              ]
+                .filter((q) => hasPermission(q.perm))
+                .map((q) => (
                 <button
                   key={q.to}
                   type="button"

@@ -24,11 +24,23 @@ inventoryRoutes.get('/stock', requirePermission('inventory.view'), async (req, r
     if (variantId) { where += ` AND sb.variant_id = $${idx++}`; vals.push(variantId); }
     if (locationId) { where += ` AND sb.location_id = $${idx++}`; vals.push(locationId); }
 
-    const countRes = await pglite.query(`SELECT COUNT(*) as cnt FROM "stock_balances" sb WHERE ${where}`, vals);
+    const countRes = await pglite.query(
+      `SELECT COUNT(*) as cnt FROM (
+         SELECT sb.variant_id, sb.location_id
+         FROM "stock_balances" sb
+         WHERE ${where}
+         GROUP BY sb.variant_id, sb.location_id
+         HAVING SUM(sb.quantity) > 0
+       ) t`,
+      vals
+    );
     const total = Number((countRes.rows[0] as any)?.cnt || 0);
 
     const dataRes = await pglite.query(
-      `SELECT sb.id, sb.variant_id, sb.location_id, sb.quantity,
+      `SELECT MIN(sb.id) as id,
+              sb.variant_id,
+              sb.location_id,
+              SUM(sb.quantity)::int as quantity,
               pv.sku, pv.mrp, pv.cost_price, pv.barcode, pv.selling_price,
               a.name as article_name,
               si.name as size_label,
@@ -41,6 +53,8 @@ inventoryRoutes.get('/stock', requirePermission('inventory.view'), async (req, r
          JOIN "colours" c ON c.id = pv.colour_id
          LEFT JOIN "locations" l ON l.id = sb.location_id
          WHERE ${where}
+         GROUP BY sb.variant_id, sb.location_id, pv.sku, pv.mrp, pv.cost_price, pv.barcode, pv.selling_price, a.name, si.name, si.sequence, c.name, l.name
+         HAVING SUM(sb.quantity) > 0
          ORDER BY a.name, si.sequence, c.name
          LIMIT $${idx++} OFFSET $${idx}`,
       [...vals, ps, skip]

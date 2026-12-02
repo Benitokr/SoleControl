@@ -68,20 +68,28 @@ export function ReportsPage() {
 
   if (activeReport) {
     const rows: any[] = Array.isArray(data) ? data : []
+    const currencyKeys = ['amount', 'price', 'cost', 'mrp', 'value', 'debit', 'credit', 'balance', 'due', 'total']
     const cols: ColumnDef<any>[] =
       rows.length > 0
-        ? Object.keys(rows[0])
-            .slice(0, 6)
-            .map((k) => ({
+        ? Object.keys(rows[0]).map((k) => {
+            const lower = k.toLowerCase()
+            const isCurrency = currencyKeys.some((ck) => lower.includes(ck)) && !lower.includes('qty') && !lower.includes('count')
+            return {
               id: k,
               header: k.replace(/_/g, ' '),
+              align: isCurrency || lower === 'qty' ? 'right' : 'left',
               cell: (r) => {
                 const v = r[k]
                 if (typeof v === 'object' && v !== null) return v.name || JSON.stringify(v)
-                if (typeof v === 'number' && k.toLowerCase().includes('amount')) return formatINR(v)
-                return String(v ?? '—')
+                if (isCurrency) {
+                  const num = Number(v ?? 0)
+                  return <span className="tabular-nums">{formatINR(Number.isFinite(num) ? num : 0)}</span>
+                }
+                if (v === null || v === undefined || v === '') return '—'
+                return String(v)
               },
-            }))
+            }
+          })
         : [{ id: 'empty', header: 'Record', cell: () => '—' }]
 
     return (

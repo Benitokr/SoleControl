@@ -116,16 +116,32 @@ export function NotificationsPage() {
           )}
         </>
       ) : (
-        <div className="bg-white rounded-lg border border-slate-200 divide-y divide-slate-100">
-          {rules.map((r: any, i: number) => (
-            <div key={r.id || i} className="p-4 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-900">{r.name}</p>
-                <p className="text-xs font-mono text-slate-500 mt-0.5">{r.condition}</p>
-              </div>
-              <StatusBadge status={r.isActive || r.is_active ? 'ACTIVE' : 'INACTIVE'} label={`Threshold: ${r.threshold}`} />
-            </div>
-          ))}
+        <div className="bg-white/80 backdrop-blur-xl rounded-2xl border border-white/80 ring-1 ring-slate-200/60 divide-y divide-slate-100">
+          {rules.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500">No alert threshold rules configured.</div>
+          ) : (
+            rules.map((r: any, i: number) => {
+              const cond = typeof r.condition === 'object' && r.condition !== null ? r.condition : null
+              const thresholdVal = cond?.threshold ?? r.threshold ?? '—'
+              const condText = cond
+                ? Object.entries(cond)
+                    .map(([k, v]) => `${k}: ${String(v ?? '—')}`)
+                    .join(' · ')
+                : String(r.condition ?? r.code ?? '—')
+              return (
+                <div key={r.id || i} className="p-4 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900">{r.name || r.code}</p>
+                    <p className="text-xs font-mono text-slate-500 mt-0.5 truncate">{condText}</p>
+                  </div>
+                  <StatusBadge
+                    status={r.isActive || r.is_active ? 'ACTIVE' : 'INACTIVE'}
+                    label={`Threshold: ${String(thresholdVal)}`}
+                  />
+                </div>
+              )
+            })
+          )}
         </div>
       )}
     </div>

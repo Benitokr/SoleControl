@@ -49,15 +49,48 @@ async function applyOffers(subtotal: number): Promise<{ totalDiscount: number; a
 saleRoutes.get('/', requirePermission('sales.view'), async (req, res, next) => {
   try {
     const { page = '1', pageSize = '50', status, customerId } = req.query as Record<string, string>;
-    const pg = Number(page);
-    const ps = Number(pageSize);
-    const where: Record<string, unknown> = {};
-    if (status) where.status = status;
-    if (customerId) where.customerId = customerId;
-    const [sales, total] = await Promise.all([
-      prisma.sale.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (pg - 1) * ps, take: ps }),
-      prisma.sale.count({ where }),
+    const pg = Math.max(1, Number(page) || 1);
+    const ps = Math.min(200, Math.max(1, Number(pageSize) || 50));
+    const pglite = getPGlite();
+    const conds: string[] = [];
+    const params: unknown[] = [];
+    let idx = 1;
+    if (status) { conds.push(`s.status = $${idx++}`); params.push(status); }
+    if (customerId) { conds.push(`s.customer_id = $${idx++}`); params.push(customerId); }
+    const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+    const [countRes, rowsRes] = await Promise.all([
+      pglite.query(`SELECT COUNT(*) as cnt FROM "sales" s ${where}`, params),
+      pglite.query(
+        `SELECT s.*,
+                c.name as customer_name,
+                c.phone as customer_phone,
+                COALESCE(sp_agg.payment_mode, CASE WHEN s.credit_amount > 0 THEN 'CREDIT' ELSE NULL END) as payment_mode,
+                COALESCE(sp_agg.paid_sum, s.paid_amount, 0) as reconciled_paid_amount
+           FROM "sales" s
+           LEFT JOIN "customers" c ON c.id = s.customer_id
+           LEFT JOIN (
+             SELECT sale_id,
+                    STRING_AGG(DISTINCT payment_mode, ' + ') as payment_mode,
+                    SUM(amount) as paid_sum
+               FROM "sale_payments"
+              GROUP BY sale_id
+           ) sp_agg ON sp_agg.sale_id = s.id
+           ${where}
+           ORDER BY s.created_at DESC
+           LIMIT $${idx++} OFFSET $${idx}`,
+        [...params, ps, (pg - 1) * ps]
+      ),
     ]);
+    const sales = (rowsRes.rows as any[]).map((r) => ({
+      ...r,
+      customer: r.customer_id ? { id: r.customer_id, name: r.customer_name, phone: r.customer_phone } : null,
+      subtotal: Number.isFinite(Number(r.subtotal)) ? Number(r.subtotal) : 0,
+      discount_amount: Number.isFinite(Number(r.discount_amount)) ? Number(r.discount_amount) : 0,
+      tax_amount: Number.isFinite(Number(r.tax_amount)) ? Number(r.tax_amount) : 0,
+      total_amount: Number.isFinite(Number(r.total_amount)) ? Number(r.total_amount) : 0,
+      paid_amount: Number.isFinite(Number(r.reconciled_paid_amount ?? r.paid_amount)) ? Number(r.reconciled_paid_amount ?? r.paid_amount) : 0,
+    }));
+    const total = Number((countRes.rows[0] as any)?.cnt || 0);
     res.json({ data: sales, meta: { total, page: pg, pageSize: ps } });
   } catch (err) { next(err); }
 });
@@ -217,13 +250,23 @@ saleRoutes.post('/', requirePermission('sales.create'), async (req, res, next) =
       }
     }
 
-    // Calculate totals
-    const subtotal = items.reduce((s, i) => s + Number(i.sellingPrice) * i.quantity, 0);
+    // Calculate totals safely (never allow NaN)
+    const subtotal = items.reduce((s, i) => {
+      const price = Number(i.sellingPrice ?? (i as any).unitPrice ?? i.mrp ?? 0);
+      const qty = Number(i.quantity || 0);
+      return s + (Number.isFinite(price) && Number.isFinite(qty) ? price * qty : 0);
+    }, 0);
     const { totalDiscount, appliedOffers } = await applyOffers(subtotal);
-    const taxAmount = items.reduce((s, i) => s + Number(i.taxAmount || 0), 0);
-    const totalAmount = subtotal - totalDiscount + taxAmount;
-    const paidAmount = payments.reduce((s, p) => s + Number(p.amount), 0);
-    const creditAmount = Math.max(0, totalAmount - paidAmount);
+    const taxAmount = items.reduce((s, i) => {
+      const tax = Number(i.taxAmount || 0);
+      return s + (Number.isFinite(tax) ? tax : 0);
+    }, 0);
+    const totalAmount = Math.max(0, Number((subtotal - totalDiscount + taxAmount).toFixed(2)));
+    const paidAmount = payments.reduce((s, p) => {
+      const amt = Number(p.amount || 0);
+      return s + (Number.isFinite(amt) ? amt : 0);
+    }, 0);
+    const creditAmount = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
 
     // Generate document number
     let docNumber: string | null = null;
