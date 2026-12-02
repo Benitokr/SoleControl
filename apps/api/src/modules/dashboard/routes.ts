@@ -8,12 +8,12 @@ dashboardRoutes.use(requireAuth, requirePermission('dashboard.view'));
 
 function getPeriodInterval(period?: string): { sqlFilter: string; days: number } {
   if (period === '30d') {
-    return { sqlFilter: `created_at >= CURRENT_DATE - INTERVAL '29 days'`, days: 30 };
+    return { sqlFilter: `(created_at AT TIME ZONE 'Asia/Kolkata')::date >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '29 days')`, days: 30 };
   }
   if (period === '7d') {
-    return { sqlFilter: `created_at >= CURRENT_DATE - INTERVAL '6 days'`, days: 7 };
+    return { sqlFilter: `(created_at AT TIME ZONE 'Asia/Kolkata')::date >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '6 days')`, days: 7 };
   }
-  return { sqlFilter: `DATE(created_at) = CURRENT_DATE`, days: 1 };
+  return { sqlFilter: `(created_at AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date`, days: 1 };
 }
 
 // 1. Core KPIs — strictly computed from real PostgreSQL tables (zero hardcoded fallbacks)
@@ -196,30 +196,51 @@ dashboardRoutes.get('/analytics', async (req, res, next) => {
 
     const [trendRes, payRes] = await Promise.all([
       pglite.query(
-        `SELECT TO_CHAR(DATE(created_at), 'DD/MM') as date, COALESCE(SUM(total_amount),0) as amount, COUNT(*) as bills
+        `SELECT TO_CHAR((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') as iso_date,
+                COALESCE(SUM(total_amount),0) as amount,
+                COUNT(*) as bills
          FROM sales
-         WHERE created_at >= CURRENT_DATE - INTERVAL '${daysBack} days' AND status NOT IN ('VOID','CANCELLED')${storeClause}
-         GROUP BY DATE(created_at)
-         ORDER BY DATE(created_at)`,
+         WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '${daysBack} days')
+           AND status NOT IN ('VOID','VOIDED','CANCELLED')${storeClause}
+         GROUP BY (created_at AT TIME ZONE 'Asia/Kolkata')::date
+         ORDER BY (created_at AT TIME ZONE 'Asia/Kolkata')::date`,
         params
       ),
       pglite.query(
-        `SELECT COALESCE(sp.payment_mode, 'UPI') as mode, COALESCE(SUM(sp.amount),0) as amount
+        `SELECT COALESCE(sp.payment_mode, 'CASH') as mode, COALESCE(SUM(sp.amount),0) as amount
          FROM sale_payments sp
          JOIN sales s ON s.id = sp.sale_id
-         WHERE s.status NOT IN ('VOID','CANCELLED')${joinStoreClause}
+         WHERE s.status NOT IN ('VOID','VOIDED','CANCELLED')${joinStoreClause}
          GROUP BY sp.payment_mode`,
         params
       ).catch(() => ({ rows: [] })),
     ]);
 
+    const byIso = new Map<string, { amount: number; bills: number }>();
+    for (const r of trendRes.rows as any[]) {
+      byIso.set(String(r.iso_date), { amount: Number(r.amount || 0), bills: Number(r.bills || 0) });
+    }
+
+    // Build consecutive IST date buckets so zero-sales days are always included
+    const nowIst = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const salesTrend7d: { date: string; isoDate: string; amount: number; bills: number }[] = [];
+    for (let offset = daysBack; offset >= 0; offset--) {
+      const d = new Date(nowIst.getTime() - offset * 86400000);
+      const iso = d.toISOString().slice(0, 10);
+      const dd = iso.slice(8, 10);
+      const mm = iso.slice(5, 7);
+      const hit = byIso.get(iso);
+      salesTrend7d.push({
+        date: `${dd}/${mm}`,
+        isoDate: iso,
+        amount: hit ? hit.amount : 0,
+        bills: hit ? hit.bills : 0,
+      });
+    }
+
     res.json({
       data: {
-        salesTrend7d: (trendRes.rows as any[]).map((r) => ({
-          date: r.date,
-          amount: Number(r.amount || 0),
-          bills: Number(r.bills || 0),
-        })),
+        salesTrend7d,
         paymentModeSplit: (payRes.rows as any[]).map((r) => ({
           mode: r.mode,
           amount: Number(r.amount || 0),
