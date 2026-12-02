@@ -64,7 +64,7 @@ export function StatCard({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1.5">
           <p className="text-xs font-medium text-slate-500 truncate">{label}</p>
-          <p className={cn('text-2xl font-semibold tabular-nums tracking-tight leading-none', toneStyles[tone])}>
+          <p className={cn('text-lg sm:text-xl 2xl:text-2xl font-semibold tabular-nums tracking-tight leading-tight break-words', toneStyles[tone])}>
             {value}
           </p>
         </div>

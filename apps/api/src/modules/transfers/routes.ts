@@ -4,7 +4,7 @@ import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
-import { resolveStoreId } from '../../lib/db.js';
+import { resolveStoreId, withTransaction } from '../../lib/db.js';
 
 export const transferRoutes = Router();
 transferRoutes.use(requireAuth);
@@ -83,58 +83,83 @@ transferRoutes.get('/:id', requirePermission('inventory.view'), async (req, res,
 
 transferRoutes.post('/:id/dispatch', requirePermission('inventory.edit'), async (req, res, next) => {
   try {
-    const transfer = await prisma.stockTransfer.findUnique({ where: { id: req.params.id } });
-    if (!transfer) throw new AppError('Transfer not found', 404, 'NOT_FOUND');
-    if ((transfer as any).status !== 'REQUESTED') throw new AppError('Transfer is not in REQUESTED state', 400, 'INVALID_STATE');
+    await withTransaction(async (tx) => {
+      const trRes = await tx.query(`SELECT * FROM "stock_transfers" WHERE id = $1 FOR UPDATE`, [req.params.id]);
+      const transfer = trRes.rows[0] as any;
+      if (!transfer) throw new AppError('Transfer not found', 404, 'NOT_FOUND');
+      if (transfer.status !== 'REQUESTED') throw new AppError('Transfer is not in REQUESTED state', 400, 'INVALID_STATE');
 
-    const items = await prisma.stockTransferItem.findMany({ where: { transferId: req.params.id } });
+      const itemsRes = await tx.query(`SELECT * FROM "stock_transfer_items" WHERE transfer_id = $1`, [req.params.id]);
+      const items = itemsRes.rows as any[];
 
-    // Pre-validate available stock at source before modifying any balance
-    const sourceBalances: { item: any; bal: any; qty: number }[] = [];
-    for (const item of items as any[]) {
-      const qty = Number(item.requestedQty);
-      const fromLoc = (transfer as any).fromLocationId || null;
-      const bal = await prisma.stockBalance.findFirst({ where: { variantId: item.variantId, locationId: fromLoc } });
-      const avail = Number((bal as any)?.quantity || 0);
-      if (avail < qty) {
-        throw new AppError(`Insufficient stock (${avail}) at source location for transfer (${qty})`, 400, 'INSUFFICIENT_STOCK');
+      for (const item of items) {
+        const qty = Number(item.requested_qty || 0);
+        const balRes = transfer.from_location_id
+          ? await tx.query(`SELECT * FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 FOR UPDATE`, [item.variant_id, transfer.from_location_id])
+          : await tx.query(`SELECT * FROM "stock_balances" WHERE variant_id = $1 ORDER BY quantity DESC LIMIT 1 FOR UPDATE`, [item.variant_id]);
+        const bal = balRes.rows[0] as any;
+        const avail = Number(bal?.quantity || 0);
+        if (avail < qty) {
+          throw new AppError(`Insufficient stock (${avail}) at source location for transfer (${qty})`, 400, 'INSUFFICIENT_STOCK');
+        }
+        await tx.query(`UPDATE "stock_balances" SET quantity = quantity - $1 WHERE id = $2`, [qty, bal.id]);
+        await tx.query(
+          `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+           VALUES ($1,$2,$3,$4,'TRANSFER_OUT',$5,$6,'TRANSFER',$7,CURRENT_TIMESTAMP)`,
+          [randomUUID(), transfer.from_store_id, item.variant_id, transfer.from_location_id || bal.location_id || transfer.from_store_id, -qty, transfer.id, req.user!.id]
+        );
+        await tx.query(`UPDATE "stock_transfer_items" SET dispatched_qty = $1 WHERE id = $2`, [qty, item.id]);
       }
-      sourceBalances.push({ item, bal, qty });
-    }
 
-    for (const { item, bal, qty } of sourceBalances) {
-      await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Number((bal as any).quantity) - qty } });
-      await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: (transfer as any).fromStoreId, variantId: item.variantId, locationId: (transfer as any).fromLocationId || (transfer as any).fromStoreId, type: 'TRANSFER_OUT', quantity: -qty, referenceId: transfer.id, referenceType: 'TRANSFER', actorId: req.user!.id } });
-      await prisma.stockTransferItem.update({ where: { id: item.id }, data: { dispatchedQty: qty } });
-    }
-
-    await prisma.stockTransfer.update({ where: { id: req.params.id }, data: { status: 'IN_TRANSIT', dispatchedBy: req.user!.id, dispatchedAt: new Date() } });
+      await tx.query(
+        `UPDATE "stock_transfers" SET status = 'IN_TRANSIT', dispatched_by = $1, dispatched_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [req.user!.id, req.params.id]
+      );
+    });
     res.json({ data: { dispatched: true } });
   } catch (err) { next(err); }
 });
 
 transferRoutes.post('/:id/receive', requirePermission('inventory.edit'), async (req, res, next) => {
   try {
-    const transfer = await prisma.stockTransfer.findUnique({ where: { id: req.params.id } });
-    if (!transfer) throw new AppError('Transfer not found', 404, 'NOT_FOUND');
-    if ((transfer as any).status !== 'IN_TRANSIT') throw new AppError('Transfer is not IN_TRANSIT', 400, 'INVALID_STATE');
-
-    const items = await prisma.stockTransferItem.findMany({ where: { transferId: req.params.id } });
-    const targetLocation = (transfer as any).toLocationId || (transfer as any).toStoreId;
-
-    for (const item of items as any[]) {
-      const qty = item.dispatchedQty || item.requestedQty;
-      const bal = await prisma.stockBalance.findFirst({ where: { variantId: item.variantId, locationId: targetLocation } });
-      if (bal) {
-        await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Number((bal as any).quantity) + qty } });
-      } else {
-        await prisma.stockBalance.create({ data: { id: randomUUID(), storeId: (transfer as any).toStoreId, variantId: item.variantId, locationId: targetLocation, quantity: qty } });
+    await withTransaction(async (tx) => {
+      const trRes = await tx.query(`SELECT * FROM "stock_transfers" WHERE id = $1 FOR UPDATE`, [req.params.id]);
+      const transfer = trRes.rows[0] as any;
+      if (!transfer) throw new AppError('Transfer not found', 404, 'NOT_FOUND');
+      if (transfer.status !== 'IN_TRANSIT' && transfer.status !== 'DISPATCHED') {
+        throw new AppError('Transfer is not IN_TRANSIT', 400, 'INVALID_STATE');
       }
-      await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: (transfer as any).toStoreId, variantId: item.variantId, locationId: targetLocation, type: 'TRANSFER_IN', quantity: qty, referenceId: transfer.id, referenceType: 'TRANSFER', actorId: req.user!.id } });
-      await prisma.stockTransferItem.update({ where: { id: item.id }, data: { receivedQty: qty } });
-    }
 
-    await prisma.stockTransfer.update({ where: { id: req.params.id }, data: { status: 'RECEIVED', receivedBy: req.user!.id, receivedAt: new Date() } });
+      const itemsRes = await tx.query(`SELECT * FROM "stock_transfer_items" WHERE transfer_id = $1`, [req.params.id]);
+      const targetLocation = transfer.to_location_id || transfer.to_store_id;
+
+      for (const item of itemsRes.rows as any[]) {
+        const qty = Number(item.dispatched_qty || item.requested_qty || 0);
+        const balRes = await tx.query(
+          `SELECT * FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 FOR UPDATE`,
+          [item.variant_id, targetLocation]
+        );
+        if (balRes.rows[0]) {
+          await tx.query(`UPDATE "stock_balances" SET quantity = quantity + $1 WHERE id = $2`, [qty, (balRes.rows[0] as any).id]);
+        } else {
+          await tx.query(
+            `INSERT INTO "stock_balances" ("id","store_id","variant_id","location_id","quantity") VALUES ($1,$2,$3,$4,$5)`,
+            [randomUUID(), transfer.to_store_id, item.variant_id, targetLocation, qty]
+          );
+        }
+        await tx.query(
+          `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+           VALUES ($1,$2,$3,$4,'TRANSFER_IN',$5,$6,'TRANSFER',$7,CURRENT_TIMESTAMP)`,
+          [randomUUID(), transfer.to_store_id, item.variant_id, targetLocation, qty, transfer.id, req.user!.id]
+        );
+        await tx.query(`UPDATE "stock_transfer_items" SET received_qty = $1 WHERE id = $2`, [qty, item.id]);
+      }
+
+      await tx.query(
+        `UPDATE "stock_transfers" SET status = 'RECEIVED', received_by = $1, received_at = CURRENT_TIMESTAMP WHERE id = $2`,
+        [req.user!.id, req.params.id]
+      );
+    });
     res.json({ data: { received: true } });
   } catch (err) { next(err); }
 });

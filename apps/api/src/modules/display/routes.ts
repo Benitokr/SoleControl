@@ -4,7 +4,7 @@ import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { randomUUID } from 'crypto';
-import { resolveStoreId } from '../../lib/db.js';
+import { resolveStoreId, withTransaction } from '../../lib/db.js';
 
 export const displayRoutes = Router();
 displayRoutes.use(requireAuth);
@@ -60,22 +60,50 @@ displayRoutes.post('/allocate', requirePermission('inventory.create'), async (re
     }
 
     const resolvedStore = await resolveStoreId(storeId);
-    const allocation = await prisma.displayAllocation.create({
-      data: { id: randomUUID(), storeId: resolvedStore, variantId, fromLocationId, displayLocationId, quantity: qty, status: 'ACTIVE', notes, createdBy: req.user!.id },
+    const allocation = await withTransaction(async (tx) => {
+      const balRes = await tx.query(
+        `SELECT * FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 FOR UPDATE`,
+        [variantId, fromLocationId]
+      );
+      const lockedBal = balRes.rows[0] as any;
+      if (!lockedBal || Number(lockedBal.quantity) < qty) {
+        throw new AppError('Insufficient stock at source location', 400, 'INSUFFICIENT_STOCK');
+      }
+
+      const allocId = randomUUID();
+      await tx.query(
+        `INSERT INTO "display_allocations" ("id","store_id","variant_id","from_location_id","display_location_id","quantity","status","notes","created_by","created_at","updated_at")
+         VALUES ($1,$2,$3,$4,$5,$6,'ACTIVE',$7,$8,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+        [allocId, resolvedStore, variantId, fromLocationId, displayLocationId, qty, notes || null, req.user!.id]
+      );
+
+      await tx.query(`UPDATE "stock_balances" SET quantity = quantity - $1 WHERE id = $2`, [qty, lockedBal.id]);
+      await tx.query(
+        `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+         VALUES ($1,$2,$3,$4,'DISPLAY_OUT',$5,$6,'DISPLAY',$7,CURRENT_TIMESTAMP)`,
+        [randomUUID(), resolvedStore, variantId, fromLocationId, -qty, allocId, req.user!.id]
+      );
+
+      const dispRes = await tx.query(
+        `SELECT * FROM "stock_balances" WHERE variant_id = $1 AND location_id = $2 FOR UPDATE`,
+        [variantId, displayLocationId]
+      );
+      if (dispRes.rows[0]) {
+        await tx.query(`UPDATE "stock_balances" SET quantity = quantity + $1 WHERE id = $2`, [qty, (dispRes.rows[0] as any).id]);
+      } else {
+        await tx.query(
+          `INSERT INTO "stock_balances" ("id","store_id","variant_id","location_id","quantity") VALUES ($1,$2,$3,$4,$5)`,
+          [randomUUID(), resolvedStore, variantId, displayLocationId, qty]
+        );
+      }
+      await tx.query(
+        `INSERT INTO "stock_movements" ("id","store_id","variant_id","location_id","type","quantity","reference_id","reference_type","actor_id","created_at")
+         VALUES ($1,$2,$3,$4,'DISPLAY_IN',$5,$6,'DISPLAY',$7,CURRENT_TIMESTAMP)`,
+        [randomUUID(), resolvedStore, variantId, displayLocationId, qty, allocId, req.user!.id]
+      );
+
+      return { id: allocId, storeId: resolvedStore, variantId, fromLocationId, displayLocationId, quantity: qty, status: 'ACTIVE', notes };
     });
-
-    // Deduct from storage
-    await prisma.stockBalance.update({ where: { id: (bal as any).id }, data: { quantity: Number((bal as any).quantity) - qty } });
-    await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: resolvedStore, variantId, locationId: fromLocationId, type: 'DISPLAY_OUT', quantity: -qty, referenceId: allocation.id, referenceType: 'DISPLAY', actorId: req.user!.id } });
-
-    // Add to display location
-    const dispBal = await prisma.stockBalance.findFirst({ where: { variantId, locationId: displayLocationId } });
-    if (dispBal) {
-      await prisma.stockBalance.update({ where: { id: (dispBal as any).id }, data: { quantity: Number((dispBal as any).quantity) + qty } });
-    } else {
-      await prisma.stockBalance.create({ data: { id: randomUUID(), storeId: resolvedStore, variantId, locationId: displayLocationId, quantity: qty } });
-    }
-    await prisma.stockMovement.create({ data: { id: randomUUID(), storeId: resolvedStore, variantId, locationId: displayLocationId, type: 'DISPLAY_IN', quantity: qty, referenceId: allocation.id, referenceType: 'DISPLAY', actorId: req.user!.id } });
 
     res.status(201).json({ data: allocation });
   } catch (err) { next(err); }

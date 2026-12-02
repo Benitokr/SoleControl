@@ -6,7 +6,12 @@ import * as service from './service.js';
 const CreateRoleSchema = z.object({ name: z.string().min(2), code: z.string().min(2), description: z.string().optional() });
 const UpdateRoleSchema = z.object({ name: z.string().optional(), code: z.string().optional(), description: z.string().optional() });
 const CloneRoleSchema = z.object({ name: z.string().min(2), code: z.string().min(2) });
-const SetPermissionsSchema = z.object({ permissionIds: z.array(z.string()) });
+const SetPermissionsSchema = z.object({
+  permissionIds: z.array(z.string()).optional(),
+  permissions: z.array(z.string()).optional(),
+}).refine((d) => Array.isArray(d.permissionIds) || Array.isArray(d.permissions), {
+  message: 'permissionIds or permissions array is required',
+});
 
 export async function listRoles(req: AuthRequest, res: Response, next: NextFunction) {
   try { return res.json({ data: await service.listRoles() }); } catch (err) { next(err); }
@@ -34,8 +39,9 @@ export async function cloneRole(req: AuthRequest, res: Response, next: NextFunct
 }
 export async function setPermissions(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const { permissionIds } = SetPermissionsSchema.parse(req.body);
-    return res.json({ data: await service.setRolePermissions(req.params.id, permissionIds, req.user!.id) });
+    const parsed = SetPermissionsSchema.parse(req.body);
+    const list = parsed.permissionIds ?? parsed.permissions ?? [];
+    return res.json({ data: await service.setRolePermissions(req.params.id, list, req.user!.id) });
   } catch (err) { next(err); }
 }
 export async function deleteRole(req: AuthRequest, res: Response, next: NextFunction) {

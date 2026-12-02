@@ -41,12 +41,22 @@ export function SalesScanPage() {
 
   const startCamera = async () => {
     setCameraError('')
+    stopCamera()
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera access is not supported in this browser. Use manual barcode or SKU entry below.')
+      setCameraError('Camera access is not supported in this browser or requires HTTPS. Use manual barcode or SKU entry below.')
       return
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => [])
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput')
+      if (devices.length > 0 && videoInputs.length === 0) {
+        setCameraError('No camera hardware detected on this device. Enter barcode or SKU manually below.')
+        return
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      })
       if (videoRef.current) {
         videoRef.current.srcObject = stream
         await videoRef.current.play()
@@ -54,25 +64,36 @@ export function SalesScanPage() {
       setCameraActive(true)
 
       const BarcodeDetectorCtor = (window as any).BarcodeDetector
-      if (BarcodeDetectorCtor) {
-        const detector = new BarcodeDetectorCtor({ formats: ['ean_13', 'ean_8', 'code_128', 'qr_code'] })
-        const tick = async () => {
-          if (!videoRef.current || !videoRef.current.srcObject) return
-          try {
-            const codes = await detector.detect(videoRef.current)
-            if (codes?.length && codes[0].rawValue) {
-              stopCamera()
-              setManualCode(codes[0].rawValue)
-              lookupCode(codes[0].rawValue)
-              return
-            }
-          } catch {}
-          requestAnimationFrame(tick)
-        }
+      if (!BarcodeDetectorCtor) {
+        setCameraError('Live preview is active, but automatic BarcodeDetector is unsupported in this browser. Type the barcode or SKU manually below.')
+        return
+      }
+      const detector = new BarcodeDetectorCtor({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'qr_code'] })
+      let lastScanned = ''
+      const tick = async () => {
+        if (!videoRef.current || !videoRef.current.srcObject) return
+        try {
+          const codes = await detector.detect(videoRef.current)
+          if (codes?.length && codes[0].rawValue && codes[0].rawValue !== lastScanned) {
+            lastScanned = codes[0].rawValue
+            stopCamera()
+            setManualCode(lastScanned)
+            lookupCode(lastScanned)
+            return
+          }
+        } catch {}
         requestAnimationFrame(tick)
       }
-    } catch {
-      setCameraError('Camera permission denied or unavailable. Enter barcode / SKU manually below.')
+      requestAnimationFrame(tick)
+    } catch (err: any) {
+      const name = String(err?.name || '')
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setCameraError('Camera permission was denied. Allow camera access in browser settings or enter barcode / SKU manually below.')
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setCameraError('No camera device found. Enter barcode / SKU manually below.')
+      } else {
+        setCameraError('Could not start camera. Enter barcode / SKU manually below.')
+      }
     }
   }
 

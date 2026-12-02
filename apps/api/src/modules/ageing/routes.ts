@@ -239,15 +239,87 @@ ageingRoutes.post('/compute-recommendations', requirePermission('inventory.creat
 ageingRoutes.get('/recommendations', requirePermission('inventory.view'), async (_req, res, next) => {
   try {
     const recs = await prisma.clearanceRecommendation.findMany({ orderBy: { ageDays: 'desc' } });
-    for (const r of recs as any[]) {
-      if (r.variantId) {
-        r.variant = await prisma.productVariant.findUnique({ where: { id: r.variantId }, include: { size: true, colour: true, article: true } });
+    if ((recs as any[]).length > 0) {
+      for (const r of recs as any[]) {
+        if (r.variantId) {
+          r.variant = await prisma.productVariant.findUnique({ where: { id: r.variantId }, include: { size: true, colour: true, article: true } });
+        }
+        if (r.locationId) {
+          r.location = await prisma.location.findUnique({ where: { id: r.locationId } });
+        }
       }
-      if (r.locationId) {
-        r.location = await prisma.location.findUnique({ where: { id: r.locationId } });
-      }
+      return res.json({ data: recs });
     }
-    res.json({ data: recs });
+
+    // Fallback: compute live recommendations from real stock ageing + 30d sales velocity
+    const pglite = getPGlite();
+    const [rows, rules, velRes] = await Promise.all([
+      queryAgeingStock(),
+      prisma.ageingRule.findMany({ where: { isActive: true }, orderBy: { thresholdDays: 'desc' } }),
+      pglite.query(
+        `SELECT si.variant_id, COALESCE(SUM(si.quantity), 0)::int as sold_30d
+           FROM sale_items si
+           JOIN sales s ON s.id = si.sale_id
+          WHERE s.status NOT IN ('VOID','VOIDED','CANCELLED')
+            AND s.created_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+          GROUP BY si.variant_id`
+      ).catch(() => ({ rows: [] })),
+    ]);
+
+    const velMap = new Map<string, number>();
+    for (const v of velRes.rows as any[]) velMap.set(v.variant_id, Number(v.sold_30d || 0));
+
+    const liveRecs: any[] = [];
+    for (const row of rows) {
+      const qty = Number(row.quantity || 0);
+      if (qty <= 0) continue;
+      const ageDays = Number(row.age_days || 0);
+      const sold30d = velMap.get(row.variant_id) || 0;
+      const rule =
+        (rules as any[]).find((r) => r.categoryId === row.category_id && r.thresholdDays <= ageDays) ||
+        (rules as any[]).find((r) => !r.categoryId && r.thresholdDays <= ageDays);
+
+      let actionType = 'RETAIN';
+      let suggestedDiscountPct = 0;
+      let rationale = `${qty} pair(s), ${ageDays}d old, ${sold30d} sold in 30d — healthy velocity`;
+
+      if (rule) {
+        actionType = 'CLEARANCE_DISCOUNT';
+        suggestedDiscountPct = Number(rule.discountPct || 20);
+        rationale = `${ageDays} days old (matches rule "${rule.label || `${rule.thresholdDays}+d`}") with ${qty} pairs on hand — recommend ${suggestedDiscountPct}% clearance`;
+      } else if (ageDays >= 60 && sold30d === 0) {
+        actionType = 'BUNDLE_OR_TRANSFER';
+        suggestedDiscountPct = 15;
+        rationale = `Slow-moving: ${ageDays} days old with 0 sales in last 30 days (${qty} pairs) — bundle or transfer to high-traffic shelf`;
+      } else if (sold30d === 0 && qty >= 5) {
+        actionType = 'REVIEW_REPLENISHMENT';
+        rationale = `No sales in last 30 days with ${qty} pairs stocked — review pricing or display placement`;
+      }
+
+      liveRecs.push({
+        id: `live-${row.variant_id}-${row.location_id || 'main'}`,
+        variantId: row.variant_id,
+        locationId: row.location_id,
+        ageDays,
+        currentQty: qty,
+        sold30d,
+        actionType,
+        suggestedDiscountPct,
+        rationale,
+        status: 'LIVE',
+        variant: {
+          id: row.variant_id,
+          sku: row.sku,
+          article: { name: row.article_name },
+        },
+        location: {
+          id: row.location_id,
+          name: row.location_name || 'Main Store',
+        },
+      });
+    }
+
+    return res.json({ data: liveRecs });
   } catch (err) { next(err); }
 });
 

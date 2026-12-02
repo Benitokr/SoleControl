@@ -34,11 +34,12 @@ barcodeRoutes.post('/queue', requirePermission('barcodes.create'), async (req: A
       copies: z.number().int().min(1).max(500).optional().default(1),
     }).parse(req.body);
 
-    const variant = body.variantId
+    let variant = body.variantId
       ? await prisma.productVariant.findUnique({ where: { id: body.variantId } })
-      : body.variantSku
-        ? await prisma.productVariant.findFirst({ where: { sku: body.variantSku } } as any)
-        : null;
+      : null;
+    if (!variant && body.variantSku) {
+      variant = await prisma.productVariant.findFirst({ where: { sku: body.variantSku } } as any);
+    }
 
     if (!variant) {
       throw new AppError('Valid variantId or variantSku is required', 400, 'VALIDATION_ERROR');

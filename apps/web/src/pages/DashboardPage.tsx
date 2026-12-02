@@ -80,8 +80,8 @@ function KpiTile({ label, value, subtext, icon, tone = 'forest', onClick }: KpiT
           {icon}
         </span>
       </div>
-      <div>
-        <p className="text-2xl font-semibold text-[#1D1D1F] tabular-nums tracking-tight">
+      <div className="min-w-0">
+        <p className="text-lg sm:text-xl 2xl:text-[20px] font-semibold text-[#1D1D1F] tabular-nums tracking-tight break-words leading-tight">
           {value}
         </p>
         <div className="mt-2 pt-2.5 border-t border-[#E5E7EB]/80 flex items-center justify-between gap-1 text-xs text-[#6E6E73]">
@@ -357,7 +357,7 @@ export function DashboardPage() {
           onRetry={() => refetch()}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
           <KpiTile
             label={`${PERIOD_LABELS[period]} Sales`}
             value={formatINR(periodSales)}

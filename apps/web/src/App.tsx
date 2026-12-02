@@ -198,6 +198,20 @@ export default function App() {
         <Route path="/retail/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage mode="sales" />} />
         <Route path="/register/super-admin" element={<RegisterPage mode="admin" />} />
+        <Route
+          path="/sales/pos"
+          element={
+            <RequireAuth>
+              <RequirePermission permission="sales.create">
+                <div className="min-h-screen bg-gradient-to-br from-[#EDF3F9] via-[#F4F5FB] to-[#EBF3F7] p-3 sm:p-5">
+                  <Suspense fallback={<PageFallback />}>
+                    <PosBillingPage />
+                  </Suspense>
+                </div>
+              </RequirePermission>
+            </RequireAuth>
+          }
+        />
         <Route path="/" element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<RoleHomeRedirect />} />
           <Route path="dashboard" element={<RequireRole roles={['SUPER_ADMIN']}><Suspense fallback={<PageFallback />}><DashboardPage /></Suspense></RequireRole>} />
@@ -221,7 +235,6 @@ export default function App() {
           <Route path="ageing" element={<RequirePermission permission="ageing.view"><Suspense fallback={<PageFallback />}><AgeingPage /></Suspense></RequirePermission>} />
           <Route path="damage" element={<RequirePermission permission="damaged_goods.view"><Suspense fallback={<PageFallback />}><DamagedGoodsPage /></Suspense></RequirePermission>} />
           <Route path="sales" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesPage /></Suspense></RequirePermission>} />
-          <Route path="sales/pos" element={<RequirePermission permission="sales.create"><Suspense fallback={<PageFallback />}><PosBillingPage /></Suspense></RequirePermission>} />
           <Route path="sales/scan" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesScanPage /></Suspense></RequirePermission>} />
           <Route path="scan" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><SalesScanPage /></Suspense></RequirePermission>} />
           <Route path="sales/approvals" element={<RequirePermission permission="sales.view"><Suspense fallback={<PageFallback />}><ApprovalsPage /></Suspense></RequirePermission>} />

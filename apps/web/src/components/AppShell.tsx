@@ -340,6 +340,13 @@ export function AppShell() {
     [hasPermission]
   )
 
+  const { data: searchRecords = [], isFetching: searchingRecords } = useQuery({
+    queryKey: ['global-search', paletteQuery.trim()],
+    enabled: showPalette && paletteQuery.trim().length >= 2,
+    queryFn: () =>
+      api.get(`/search?q=${encodeURIComponent(paletteQuery.trim())}`).then((r) => r.data?.data ?? []),
+  })
+
   const filteredPalette = useMemo(() => {
     const q = paletteQuery.trim().toLowerCase()
     const pool = [...QUICK_ACTIONS, ...allVisibleItems]
@@ -629,16 +636,6 @@ export function AppShell() {
 
             <button
               type="button"
-              onClick={() => setShowShortcuts(true)}
-              title="Keyboard shortcuts (?)"
-              aria-label="Keyboard shortcuts"
-              className="hidden sm:inline-flex p-2 rounded-full text-[#6E6E73] hover:bg-[#F1F5F9] hover:text-[#1D1D1F]"
-            >
-              <Keyboard className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => navigate('/notifications')}
               aria-label="Notifications"
               className="relative p-2 rounded-full text-[#6E6E73] hover:bg-[#F1F5F9] hover:text-[#1D1D1F] transition-colors"
@@ -775,7 +772,7 @@ export function AppShell() {
                 type="text"
                 value={paletteQuery}
                 onChange={(e) => setPaletteQuery(e.target.value)}
-                placeholder="Search pages or run a quick action…"
+                placeholder="Search SKUs, invoices, customers, purchases, or pages…"
                 className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />
               <button
@@ -786,8 +783,38 @@ export function AppShell() {
                 Esc
               </button>
             </div>
-            <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">
-              {filteredPalette.length === 0 ? (
+            <div className="max-h-96 overflow-y-auto p-2 space-y-1">
+              {paletteQuery.trim().length >= 2 && (
+                <div className="space-y-0.5 pb-2 border-b border-slate-100">
+                  <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    {searchingRecords ? 'Searching records…' : `Matching Records (${searchRecords.length})`}
+                  </p>
+                  {!searchingRecords && searchRecords.length === 0 && (
+                    <p className="px-3 py-2 text-xs text-slate-500">No matching database records found.</p>
+                  )}
+                  {(searchRecords as any[]).map((rec) => (
+                    <button
+                      key={`${rec.type}-${rec.id}`}
+                      type="button"
+                      onClick={() => {
+                        navigate(rec.to)
+                        setShowPalette(false)
+                        setPaletteQuery('')
+                      }}
+                      className="w-full px-3 py-2 rounded-lg text-left hover:bg-indigo-50 flex items-center justify-between gap-2 text-sm text-slate-700 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900 truncate">{rec.title}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{rec.subtitle}</p>
+                      </div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 shrink-0">
+                        {rec.type}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {filteredPalette.length === 0 && (!paletteQuery.trim() || (searchRecords as any[]).length === 0) ? (
                 <div className="py-8 text-center text-xs text-slate-500">No matching results</div>
               ) : (
                 filteredPalette.map((item) => (

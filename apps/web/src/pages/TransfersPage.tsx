@@ -255,7 +255,7 @@ export function TransfersPage() {
               Dispatch
             </Button>
           )}
-          {r.status === 'DISPATCHED' && (
+          {['IN_TRANSIT', 'DISPATCHED'].includes(r.status) && (
             <Button
               size="sm"
               variant="primary"
@@ -270,6 +270,8 @@ export function TransfersPage() {
       ),
     },
   ]
+
+  const inTransitCount = transfers.filter((t) => ['IN_TRANSIT', 'DISPATCHED'].includes(t.status)).length
 
   return (
     <div className="space-y-5">
@@ -286,7 +288,7 @@ export function TransfersPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard label="Total transfers" value={transfers.length} icon={<ArrowLeftRight className="w-4 h-4" />} tone="teal" />
-        <StatCard label="In transit" value={transfers.filter((t) => t.status === 'DISPATCHED').length} tone="warning" />
+        <StatCard label="In transit" value={inTransitCount} tone="warning" />
         <StatCard label="Received" value={transfers.filter((t) => t.status === 'RECEIVED').length} tone="success" />
       </div>
 
@@ -297,7 +299,7 @@ export function TransfersPage() {
         chips={[
           { key: 'ALL', label: 'All', count: transfers.length },
           { key: 'REQUESTED', label: 'Requested', count: transfers.filter((t) => t.status === 'REQUESTED').length },
-          { key: 'DISPATCHED', label: 'In transit', count: transfers.filter((t) => t.status === 'DISPATCHED').length },
+          { key: 'IN_TRANSIT', label: 'In transit', count: inTransitCount },
           { key: 'RECEIVED', label: 'Received', count: transfers.filter((t) => t.status === 'RECEIVED').length },
         ]}
         activeChip={statusFilter}

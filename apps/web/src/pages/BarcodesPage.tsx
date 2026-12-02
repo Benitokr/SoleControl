@@ -52,23 +52,20 @@ export function BarcodesPage() {
   const pickerList = useMemo(() => {
     const map = new Map<string, any>()
     variants.forEach((v) => {
-      if (v.sku) map.set(v.sku, v)
+      if (v.sku) map.set(v.sku, { ...v, variantId: v.id })
     })
     stockList.forEach((s) => {
-      if (s.sku) map.set(s.sku, { ...map.get(s.sku), ...s })
+      if (s.sku) {
+        const prev = map.get(s.sku) || {}
+        const resolvedVariantId = prev.variantId || s.variant_id || s.variantId || prev.id
+        map.set(s.sku, { ...prev, ...s, id: resolvedVariantId, variantId: resolvedVariantId })
+      }
     })
     return Array.from(map.values())
   }, [variants, stockList])
 
   const activeVariant =
-    pickerList.find((s) => s.sku === selectedSku) || pickerList[0] || {
-      id: '',
-      sku: 'NI-AIR-8-BLK',
-      article_name: 'Footwear Sample',
-      size: 'UK 8',
-      selling_price: 4999,
-      barcode: '890100100001',
-    }
+    pickerList.find((s) => s.sku === selectedSku) || pickerList[0] || null
 
   const filteredQueue = useMemo(() => {
     if (queueFilter === 'ALL') return queue
@@ -90,11 +87,12 @@ export function BarcodesPage() {
 
   const addQueueMutation = useMutation({
     mutationFn: () => {
-      if (!activeVariant.id && !activeVariant.sku) {
-        throw new Error('Select a valid footwear SKU first')
+      const resolvedId = activeVariant?.variantId || activeVariant?.variant_id || activeVariant?.id
+      if (!activeVariant || (!resolvedId && !activeVariant.sku)) {
+        throw new Error('No printable product variant available. Create a footwear article/variant first.')
       }
       return api.post('/barcodes/queue', {
-        variantId: activeVariant.id || undefined,
+        variantId: resolvedId || undefined,
         variantSku: activeVariant.sku,
         copies,
         templateSize,

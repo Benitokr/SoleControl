@@ -39,6 +39,7 @@ import { reportsRoutes } from './modules/reports/routes.js';
 import { alertRoutes } from './modules/alerts/routes.js';
 import { integrationsRoutes } from './modules/integrations/routes.js';
 import { databaseRoutes } from './modules/database/routes.js';
+import { searchRoutes } from './modules/search/routes.js';
 import cron from 'node-cron';
 
 export const app = express();
@@ -128,6 +129,7 @@ app.use('/api/v1/bank-gst', bankRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/reports', reportsRoutes);
 app.use('/api/v1/alerts', alertRoutes);
+app.use('/api/v1/search', searchRoutes);
 app.use('/api/v1/integrations', integrationsRoutes);
 app.use('/api/v1/database', databaseRoutes);
 
