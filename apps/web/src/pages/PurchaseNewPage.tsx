@@ -310,7 +310,7 @@ export function PurchaseNewPage() {
               articleName: art?.name || articleId,
               brandName: art?.brand?.name || art?.brandName || '',
               hsn: art?.hsnCode || art?.hsn || '',
-              gstPct: Number(art?.mrp || l.mrp) > 2500 ? 18 : 12,
+              gstPct: Number(art?.baseMrp ?? art?.mrp ?? l.mrp) > 2500 ? 18 : 12,
             }
           : l
       )

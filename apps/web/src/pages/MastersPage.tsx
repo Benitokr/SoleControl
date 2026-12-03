@@ -11,6 +11,13 @@ import {
 } from '../components/ui'
 import { ArticleCard, ColourSwatch } from '../components/footwear'
 
+function resolveArticleMrp(art: any): number | null {
+  const raw = art?.baseMrp ?? art?.mrp ?? art?.baseSellingPrice ?? art?.selling_price
+  if (raw === null || raw === undefined || raw === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 export function MastersPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -250,8 +257,11 @@ export function MastersPage() {
       header: 'MRP',
       align: 'right',
       sortable: true,
-      accessor: (r) => Number(r.mrp ?? r.selling_price ?? 0),
-      cell: (r) => formatINR(r.mrp ?? r.selling_price ?? 0),
+      accessor: (r) => resolveArticleMrp(r) ?? 0,
+      cell: (r) => {
+        const val = resolveArticleMrp(r)
+        return val !== null ? formatINR(val) : '—'
+      },
     },
     {
       id: 'variants',
@@ -596,7 +606,7 @@ export function MastersPage() {
                     name={art.name}
                     brand={art.brandName}
                     sku={art.code}
-                    mrp={Number(art.mrp ?? art.baseMrp ?? art.selling_price ?? 0)}
+                    mrp={resolveArticleMrp(art)}
                     stockQty={art.totalStock}
                     onClick={() => openArticleDrawer(art)}
                   />
@@ -752,7 +762,10 @@ export function MastersPage() {
                     <div>
                       <p className="text-xs text-slate-500">Default MRP</p>
                       <p className="font-semibold tabular-nums">
-                        {formatINR(selectedArticle.baseMrp ?? selectedArticle.mrp ?? selectedArticle.selling_price ?? 0)}
+                        {(() => {
+                          const val = resolveArticleMrp(selectedArticle)
+                          return val !== null ? formatINR(val) : '—'
+                        })()}
                       </p>
                     </div>
                     <div>

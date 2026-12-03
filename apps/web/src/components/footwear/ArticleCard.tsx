@@ -9,7 +9,7 @@ interface ArticleCardProps {
   name: string
   brand?: string
   sku?: string
-  mrp: number
+  mrp: number | null | undefined
   stockQty: number
   colours?: string[]
   stockBySize?: Record<string, number>
@@ -70,7 +70,9 @@ export function ArticleCard({
       {stockBySize && <SizeStrip stockBySize={stockBySize} />}
 
       <div className="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
-        <span className="text-sm font-semibold tabular-nums text-slate-900">{formatINR(mrp)}</span>
+        <span className="text-sm font-semibold tabular-nums text-slate-900">
+          {mrp !== null && mrp !== undefined && mrp > 0 ? formatINR(mrp) : '—'}
+        </span>
         <StockBadge quantity={stockQty} />
       </div>
     </Comp>
