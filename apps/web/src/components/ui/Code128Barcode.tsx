@@ -35,7 +35,7 @@ function encodeCode128B(raw: string): { bars: Array<{ x: number; w: number }>; t
   codes.push(checksum % 103)
   codes.push(106) // Stop
 
-  const quietZone = 6
+  const quietZone = 10
   let cursor = quietZone
   const bars: Array<{ x: number; w: number }> = []
 

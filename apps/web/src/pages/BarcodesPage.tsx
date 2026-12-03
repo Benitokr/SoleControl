@@ -1,12 +1,12 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ScanBarcode, Printer, Plus, CheckCircle2, Search } from 'lucide-react'
+import { ScanBarcode, Printer, Plus, CheckCircle2, Search, Camera } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, Button, FormField, SearchableCombobox, QuantityStepper,
-  PrintPreview, Code128Barcode, DataTable, StatusBadge, FilterBar, ColumnDef, inputBaseClass,
+  PrintPreview, Code128Barcode, CameraBarcodeScanner, DataTable, StatusBadge, FilterBar, ColumnDef, inputBaseClass,
 } from '../components/ui'
 
 type PrintableLabelItem = {
@@ -35,6 +35,7 @@ export function BarcodesPage() {
   const [scanResult, setScanResult] = useState<any | null>(null)
   const [scanError, setScanError] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [showCameraScanner, setShowCameraScanner] = useState(false)
 
   const { data: variantsData } = useQuery({
     queryKey: ['masters', 'variants'],
@@ -196,8 +197,8 @@ export function BarcodesPage() {
     }
   }
 
-  const handleScanLookup = async () => {
-    const code = scanInput.trim()
+  const handleScanLookup = async (overrideCode?: string) => {
+    const code = (overrideCode ?? scanInput).trim()
     if (!code) {
       setScanError('Enter or scan a barcode')
       return
@@ -325,10 +326,28 @@ export function BarcodesPage() {
               className={`${inputBaseClass} font-mono`}
             />
           </FormField>
-          <Button variant="outline" icon={<Search className="w-4 h-4" />} loading={scanning} onClick={handleScanLookup}>
+          <Button variant="outline" icon={<Search className="w-4 h-4" />} loading={scanning} onClick={() => handleScanLookup()}>
             Lookup
           </Button>
+          <Button
+            variant={showCameraScanner ? 'primary' : 'outline'}
+            icon={<Camera className="w-4 h-4" />}
+            onClick={() => setShowCameraScanner((v) => !v)}
+          >
+            {showCameraScanner ? 'Hide Camera' : 'Camera Scan'}
+          </Button>
         </div>
+        {showCameraScanner && (
+          <div className="pt-2 border-t border-slate-100">
+            <CameraBarcodeScanner
+              loading={scanning}
+              onScan={(decoded) => {
+                setScanInput(decoded)
+                return handleScanLookup(decoded)
+              }}
+            />
+          </div>
+        )}
         {scanError && <p className="text-xs text-red-600">{scanError}</p>}
         {scanResult && (
           <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 flex-wrap text-xs">

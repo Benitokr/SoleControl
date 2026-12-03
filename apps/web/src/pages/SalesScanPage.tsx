@@ -1,99 +1,38 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Camera, Search, MapPin, ShoppingBag, VideoOff } from 'lucide-react'
+import { Search, MapPin, ShoppingBag, AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { formatINR, getApiErrorMessage } from '../lib/format'
-import { PageHeader, Button, StatusBadge, FormField, inputBaseClass } from '../components/ui'
+import {
+  PageHeader, Button, StatusBadge, FormField, CameraBarcodeScanner, inputBaseClass,
+} from '../components/ui'
 
 export function SalesScanPage() {
   const navigate = useNavigate()
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const [cameraActive, setCameraActive] = useState(false)
-  const [cameraError, setCameraError] = useState('')
   const [manualCode, setManualCode] = useState('')
   const [loading, setLoading] = useState(false)
+  const [scanError, setScanError] = useState('')
   const [scanResult, setScanResult] = useState<any | null>(null)
-
-  const stopCamera = () => {
-    const stream = videoRef.current?.srcObject as MediaStream | null
-    stream?.getTracks().forEach((t) => t.stop())
-    if (videoRef.current) videoRef.current.srcObject = null
-    setCameraActive(false)
-  }
-
-  useEffect(() => () => stopCamera(), [])
 
   const lookupCode = async (code: string) => {
     const clean = code.trim()
-    if (!clean) return
+    if (!clean) {
+      setScanError('Enter or scan a barcode or SKU.')
+      return
+    }
     setLoading(true)
+    setScanError('')
     try {
       const res = await api.get(`/sales/scan/${encodeURIComponent(clean)}`)
       setScanResult(res.data?.data ?? null)
     } catch (err) {
       setScanResult(null)
-      toast.error(getApiErrorMessage(err, `No footwear variant found for "${clean}"`))
+      const msg = getApiErrorMessage(err, `Product not found for "${clean}"`)
+      setScanError(msg)
+      toast.error(msg)
     } finally {
       setLoading(false)
-    }
-  }
-
-  const startCamera = async () => {
-    setCameraError('')
-    stopCamera()
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera access is not supported in this browser or requires HTTPS. Use manual barcode or SKU entry below.')
-      return
-    }
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => [])
-      const videoInputs = devices.filter((d) => d.kind === 'videoinput')
-      if (devices.length > 0 && videoInputs.length === 0) {
-        setCameraError('No camera hardware detected on this device. Enter barcode or SKU manually below.')
-        return
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      })
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play()
-      }
-      setCameraActive(true)
-
-      const BarcodeDetectorCtor = (window as any).BarcodeDetector
-      if (!BarcodeDetectorCtor) {
-        setCameraError('Live preview is active, but automatic BarcodeDetector is unsupported in this browser. Type the barcode or SKU manually below.')
-        return
-      }
-      const detector = new BarcodeDetectorCtor({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'qr_code'] })
-      let lastScanned = ''
-      const tick = async () => {
-        if (!videoRef.current || !videoRef.current.srcObject) return
-        try {
-          const codes = await detector.detect(videoRef.current)
-          if (codes?.length && codes[0].rawValue && codes[0].rawValue !== lastScanned) {
-            lastScanned = codes[0].rawValue
-            stopCamera()
-            setManualCode(lastScanned)
-            lookupCode(lastScanned)
-            return
-          }
-        } catch {}
-        requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    } catch (err: any) {
-      const name = String(err?.name || '')
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        setCameraError('Camera permission was denied. Allow camera access in browser settings or enter barcode / SKU manually below.')
-      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        setCameraError('No camera device found. Enter barcode / SKU manually below.')
-      } else {
-        setCameraError('Could not start camera. Enter barcode / SKU manually below.')
-      }
     }
   }
 
@@ -111,32 +50,13 @@ export function SalesScanPage() {
       />
 
       <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[#1D1D1F]">
-            <Camera className="w-4 h-4 text-[#4338CA]" />
-            <span>Camera Barcode Scanner</span>
-          </div>
-          {cameraActive ? (
-            <Button size="sm" variant="outline" onClick={stopCamera}>Stop Camera</Button>
-          ) : (
-            <Button size="sm" variant="outline" icon={<Camera className="w-3.5 h-3.5" />} onClick={startCamera}>
-              Enable Camera
-            </Button>
-          )}
-        </div>
-
-        {cameraError && (
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
-            <VideoOff className="w-4 h-4 shrink-0" />
-            <span>{cameraError}</span>
-          </div>
-        )}
-
-        {cameraActive && (
-          <div className="rounded-lg overflow-hidden bg-slate-900 aspect-video max-h-64 flex items-center justify-center">
-            <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
-          </div>
-        )}
+        <CameraBarcodeScanner
+          loading={loading}
+          onScan={(decoded) => {
+            setManualCode(decoded)
+            return lookupCode(decoded)
+          }}
+        />
 
         <form
           onSubmit={(e) => {
@@ -161,6 +81,13 @@ export function SalesScanPage() {
             Lookup Footwear
           </Button>
         </form>
+
+        {scanError && (
+          <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{scanError}</span>
+          </div>
+        )}
       </div>
 
       {scanResult?.variant && (

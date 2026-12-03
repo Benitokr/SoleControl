@@ -5,13 +5,13 @@ import { toast } from 'sonner'
 import {
   ArrowLeft, Search, ShoppingBag, Trash2, UserPlus, PauseCircle,
   PlayCircle, CreditCard, Banknote, QrCode, CheckCircle2, Printer,
-  Calculator, Plus, X, Percent, Tag,
+  Calculator, Plus, X, Percent, Tag, Camera,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatINR, formatDateTimeIN, getApiErrorMessage } from '../lib/format'
 import {
   Button, SearchableCombobox, QuantityStepper, MoneyInput, PrintPreview,
-  StatusBadge, EmptyState, ErrorState, Skeleton, Drawer, FormField, inputBaseClass,
+  StatusBadge, EmptyState, ErrorState, Skeleton, Drawer, FormField, CameraBarcodeScanner, inputBaseClass,
 } from '../components/ui'
 import { ArticleCard, ColourSwatch } from '../components/footwear'
 
@@ -47,6 +47,8 @@ export function PosBillingPage() {
   const [customerId, setCustomerId] = useState('')
   const [selectedOfferId, setSelectedOfferId] = useState('')
   const [eodClosing, setEodClosing] = useState(false)
+  const [showCameraModal, setShowCameraModal] = useState(false)
+  const [cameraLookingUp, setCameraLookingUp] = useState(false)
 
   // Article size picker modal
   const [pickingArticle, setPickingArticle] = useState<any | null>(null)
@@ -190,22 +192,17 @@ export function PosBillingPage() {
     toast.success(`Added ${sku} to bill`)
   }
 
-  // Handle Enter on scan/search bar for exact barcode/SKU match
-  const handleScanKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return
-    const raw = scanQuery.trim()
+  const lookupAndAddBarcode = async (rawCode: string): Promise<boolean> => {
+    const raw = rawCode.trim()
     const q = raw.toLowerCase()
-    if (!q) return
+    if (!q) return false
     const exact = variants.find(
       (v) => (v.sku || '').toLowerCase() === q || (v.barcode || '').toLowerCase() === q
     )
     if (exact) {
-      e.preventDefault()
       addVariantToCart(exact)
-      setScanQuery('')
-      return
+      return true
     }
-    e.preventDefault()
     try {
       const res = await api.get(`/sales/scan/${encodeURIComponent(raw)}`)
       const found = res.data?.data?.variant
@@ -215,11 +212,21 @@ export function PosBillingPage() {
           variant_id: found.id,
           quantity: res.data?.data?.totalQty ?? 0,
         })
-        setScanQuery('')
-        return
+        return true
       }
     } catch {}
     toast.error(`Product not found for barcode/SKU "${raw}"`)
+    return false
+  }
+
+  // Handle Enter on scan/search bar for exact barcode/SKU match
+  const handleScanKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return
+    const raw = scanQuery.trim()
+    if (!raw) return
+    e.preventDefault()
+    const added = await lookupAndAddBarcode(raw)
+    if (added) setScanQuery('')
   }
 
   // Calculations
@@ -428,18 +435,29 @@ export function PosBillingPage() {
         {/* Left Zone: Scan/Search + Catalogue */}
         <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
           <div className="bg-white/75 backdrop-blur-xl rounded-2xl border border-white/80 ring-1 ring-slate-200/60 p-3.5 shadow-[0_6px_24px_rgba(15,23,42,0.04)] space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                ref={scanInputRef}
-                autoFocus
-                type="text"
-                value={scanQuery}
-                onChange={(e) => setScanQuery(e.target.value)}
-                onKeyDown={handleScanKeyDown}
-                placeholder="Scan barcode, type SKU, or search article name… (Press Enter for exact barcode)"
-                className="w-full h-11 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-              />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  ref={scanInputRef}
+                  autoFocus
+                  type="text"
+                  value={scanQuery}
+                  onChange={(e) => setScanQuery(e.target.value)}
+                  onKeyDown={handleScanKeyDown}
+                  placeholder="Scan barcode, type SKU, or search article name… (Press Enter for exact barcode)"
+                  className="w-full h-11 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                icon={<Camera className="w-4 h-4" />}
+                onClick={() => setShowCameraModal(true)}
+                title="Scan barcode using camera"
+              >
+                Camera
+              </Button>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1083,6 +1101,38 @@ export function PosBillingPage() {
               >
                 Confirm EOD Close
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Camera Barcode Scanner Modal */}
+      {showCameraModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">Scan Footwear Barcode</h3>
+              <button
+                type="button"
+                onClick={() => setShowCameraModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                aria-label="Close camera scanner"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5">
+              <CameraBarcodeScanner
+                loading={cameraLookingUp}
+                onScan={async (decoded) => {
+                  setCameraLookingUp(true)
+                  try {
+                    const added = await lookupAndAddBarcode(decoded)
+                    if (added) setShowCameraModal(false)
+                  } finally {
+                    setCameraLookingUp(false)
+                  }
+                }}
+              />
             </div>
           </div>
         </div>
