@@ -16,9 +16,9 @@ export function ArticleNewPage() {
   const [name, setName] = useState('')
   const [brandId, setBrandId] = useState('')
   const [categoryId, setCategoryId] = useState('')
-  const [costPrice, setCostPrice] = useState(1800)
-  const [mrp, setMrp] = useState(3999)
-  const [hsn, setHsn] = useState('6404')
+  const [costPrice, setCostPrice] = useState<number | ''>('')
+  const [mrp, setMrp] = useState<number | ''>('')
+  const [hsn, setHsn] = useState('')
   const [selectedColours, setSelectedColours] = useState<string[]>(['Black'])
   const [selectedSizes, setSelectedSizes] = useState<string[]>(DEFAULT_UK_SIZES)
   const [quickAddType, setQuickAddType] = useState<'brands' | 'categories' | null>(null)
@@ -37,7 +37,9 @@ export function ArticleNewPage() {
   const brands: any[] = Array.isArray(brandsData) ? brandsData : []
   const categories: any[] = Array.isArray(categoriesData) ? categoriesData : []
 
-  const suggestedGst = mrp > 2500 ? 18 : mrp >= 1000 ? 12 : 5
+  const numCost = typeof costPrice === 'number' ? costPrice : 0
+  const numMrp = typeof mrp === 'number' ? mrp : 0
+  const suggestedGst = numMrp > 0 ? (numMrp > 2500 ? 18 : numMrp >= 1000 ? 12 : 5) : null
 
   const generatedVariants = useMemo(() => {
     const prefix = (name || 'ART')
@@ -61,10 +63,10 @@ export function ArticleNewPage() {
         name: name.trim(),
         brandId: brandId || undefined,
         categoryId: categoryId || undefined,
-        hsn,
-        gstRate: suggestedGst,
-        costPrice,
-        mrp,
+        hsn: hsn.trim(),
+        gstRate: suggestedGst ?? 12,
+        costPrice: Number(costPrice),
+        mrp: Number(mrp),
         variants: generatedVariants,
       }),
     onSuccess: () => {
@@ -119,6 +121,26 @@ export function ArticleNewPage() {
           toast.error('Article name is required')
           return
         }
+        if (!brandId) {
+          toast.error('Please select a brand')
+          return
+        }
+        if (!categoryId) {
+          toast.error('Please select a category')
+          return
+        }
+        if (costPrice === '' || Number(costPrice) <= 0) {
+          toast.error('Enter a valid positive cost price')
+          return
+        }
+        if (mrp === '' || Number(mrp) <= 0) {
+          toast.error('Enter a valid positive retail MRP')
+          return
+        }
+        if (!/^\d{4,8}$/.test(hsn.trim())) {
+          toast.error('Enter a valid 4–8 digit HSN code')
+          return
+        }
         saveMutation.mutate()
       }}
       primaryLoading={saveMutation.isPending}
@@ -129,11 +151,13 @@ export function ArticleNewPage() {
           </h2>
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-600">Margin</span>
-            <MarginBadge cost={costPrice} mrp={mrp} />
+            <MarginBadge cost={numCost} mrp={numMrp} />
           </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-600">Auto-suggested GST</span>
-            <span className="font-medium text-slate-900">{suggestedGst}% (HSN {hsn})</span>
+            <span className="font-medium text-slate-900">
+              {suggestedGst !== null && hsn.trim() ? `${suggestedGst}% (HSN ${hsn.trim()})` : 'Enter MRP & HSN'}
+            </span>
           </div>
           <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
             {generatedVariants.map((v) => (
@@ -160,7 +184,7 @@ export function ArticleNewPage() {
               className={inputBaseClass}
             />
           </FormField>
-          <FormField label="Brand">
+          <FormField label="Brand" required>
             <SearchableCombobox
               options={brands.map((b) => ({ value: b.id, label: b.name }))}
               value={brandId}
@@ -170,7 +194,7 @@ export function ArticleNewPage() {
               quickAddLabel="Quick add brand"
             />
           </FormField>
-          <FormField label="Category">
+          <FormField label="Category" required>
             <SearchableCombobox
               options={categories.map((c) => ({ value: c.id, label: c.name }))}
               value={categoryId}
@@ -186,18 +210,21 @@ export function ArticleNewPage() {
       <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">
         <h3 className="text-sm font-semibold text-slate-900">Pricing & Tax</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <FormField label="Cost price">
-            <MoneyInput value={costPrice} onChange={setCostPrice} />
+          <FormField label="Cost price" required>
+            <MoneyInput allowEmpty value={costPrice} onChange={setCostPrice} placeholder="Enter cost price" />
           </FormField>
-          <FormField label="Retail MRP">
-            <MoneyInput value={mrp} onChange={setMrp} />
+          <FormField label="Retail MRP" required>
+            <MoneyInput allowEmpty value={mrp} onChange={setMrp} placeholder="Enter retail MRP" />
           </FormField>
-          <FormField label="HSN code">
+          <FormField label="HSN code" required>
             <input
               type="text"
+              inputMode="numeric"
+              maxLength={8}
               value={hsn}
               onChange={(e) => setHsn(e.target.value)}
-              className={inputBaseClass}
+              placeholder="Enter HSN code"
+              className={`${inputBaseClass} font-mono`}
             />
           </FormField>
         </div>

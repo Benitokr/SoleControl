@@ -223,7 +223,7 @@ export function MastersPage() {
     setEditArtCode(art.articleNumber || art.code || '')
     setEditArtBrandId(art.brandId || art.brand?.id || '')
     setEditArtCategoryId(art.categoryId || art.category?.id || '')
-    setEditArtHsn(art.hsnCode || art.hsn || '6404')
+    setEditArtHsn(art.hsnCode || art.hsn || '')
     setEditArtMrp(Number(art.baseMrp ?? art.mrp ?? 0))
     setEditArtCost(Number(art.baseCostPrice ?? art.costPrice ?? 0))
     setEditArtSelling(Number(art.baseSellingPrice ?? art.sellingPrice ?? art.baseMrp ?? art.mrp ?? 0))
@@ -244,7 +244,7 @@ export function MastersPage() {
     },
     { id: 'brand', header: 'Brand', cell: (r) => r.brandName },
     { id: 'category', header: 'Category', cell: (r) => r.categoryName },
-    { id: 'hsn', header: 'HSN', cell: (r) => <span className="font-mono text-xs">{r.hsn || '6404'}</span> },
+    { id: 'hsn', header: 'HSN', cell: (r) => <span className="font-mono text-xs">{r.hsnCode || r.hsn || '—'}</span> },
     {
       id: 'mrp',
       header: 'MRP',
@@ -596,7 +596,7 @@ export function MastersPage() {
                     name={art.name}
                     brand={art.brandName}
                     sku={art.code}
-                    mrp={Number(art.mrp ?? art.selling_price ?? 3999)}
+                    mrp={Number(art.mrp ?? art.baseMrp ?? art.selling_price ?? 0)}
                     stockQty={art.totalStock}
                     onClick={() => openArticleDrawer(art)}
                   />
@@ -634,7 +634,7 @@ export function MastersPage() {
           setIsEditingArticle(false)
         }}
         title={selectedArticle?.name || 'Article Details'}
-        subtitle={`${selectedArticle?.brandName || ''} · HSN ${selectedArticle?.hsnCode || selectedArticle?.hsn || '6404'}`}
+        subtitle={`${selectedArticle?.brandName || ''} · HSN ${selectedArticle?.hsnCode || selectedArticle?.hsn || '—'}`}
         width="xl"
         footer={
           selectedArticle && isEditingArticle ? (

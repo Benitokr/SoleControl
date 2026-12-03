@@ -204,7 +204,10 @@ mastersRoutes.get('/tax-rates', requirePermission('masters.view'), async (_req: 
 
 mastersRoutes.get('/gst-rate', requirePermission('masters.view'), async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const hsn = String(req.query.hsn || '6404');
+    const hsn = String(req.query.hsn || '').trim();
+    if (!hsn) {
+      throw new AppError('HSN code is required to suggest GST rate.', 400, 'INVALID_HSN');
+    }
     const db = getPGlite();
     const r = await db.query(
       `SELECT * FROM "tax_rates" WHERE is_active = true AND (hsn_code = $1 OR hsn_code IS NULL) ORDER BY (CASE WHEN hsn_code = $1 THEN 0 ELSE 1 END), rate ASC`,
@@ -230,14 +233,14 @@ const ArticleSchema = z.object({
   brandId: z.string().min(1, 'Brand is required').optional(),
   categoryId: z.string().min(1, 'Category is required').optional(),
   gender: z.enum(['MENS', 'WOMENS', 'KIDS', 'UNISEX']).default('UNISEX'),
-  hsnCode: z.string().min(2).default('6404'),
-  hsn: z.string().optional(),
+  hsnCode: z.string().trim().regex(/^\d{4,8}$/, 'Enter a valid 4–8 digit HSN code').optional(),
+  hsn: z.string().trim().regex(/^\d{4,8}$/, 'Enter a valid 4–8 digit HSN code').optional(),
   description: z.string().optional(),
-  baseCostPrice: z.number().min(0, 'Cost cannot be negative').default(0),
-  costPrice: z.number().min(0).optional(),
-  baseMrp: z.number().positive('MRP must be greater than 0').default(1),
+  baseCostPrice: z.number().positive('Cost price must be greater than 0').optional(),
+  costPrice: z.number().positive('Cost price must be greater than 0').optional(),
+  baseMrp: z.number().positive('MRP must be greater than 0').optional(),
   mrp: z.number().positive('MRP must be greater than 0').optional(),
-  baseSellingPrice: z.number().min(0).default(0),
+  baseSellingPrice: z.number().min(0).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -291,10 +294,12 @@ mastersRoutes.post('/articles', requirePermission('masters.create'), async (req:
   try {
     const parsed = ArticleSchema.parse(req.body);
     const articleNumber = (parsed.articleNumber || parsed.code || parsed.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) + '-' + Date.now().toString().slice(-4)).toUpperCase();
+    const hsnCode = (parsed.hsn || parsed.hsnCode || '').trim();
+    if (!hsnCode) throw new AppError('HSN code is required.', 400, 'INVALID_HSN');
     const baseMrp = parsed.mrp ?? parsed.baseMrp;
     const baseCostPrice = parsed.costPrice ?? parsed.baseCostPrice;
-    if (baseMrp <= 0) throw new AppError('MRP must be greater than 0.', 400, 'INVALID_MRP');
-    if (baseCostPrice < 0) throw new AppError('Cost price cannot be negative.', 400, 'INVALID_COST');
+    if (baseCostPrice === undefined || baseCostPrice <= 0) throw new AppError('Cost price must be greater than 0.', 400, 'INVALID_COST');
+    if (baseMrp === undefined || baseMrp <= 0) throw new AppError('MRP must be greater than 0.', 400, 'INVALID_MRP');
 
     // Enforce unique articleNumber
     const dup = await prisma.article.findFirst({ where: { articleNumber } } as any);
@@ -307,7 +312,7 @@ mastersRoutes.post('/articles', requirePermission('masters.create'), async (req:
         brandId: parsed.brandId,
         categoryId: parsed.categoryId,
         gender: parsed.gender,
-        hsnCode: parsed.hsn || parsed.hsnCode || '6404',
+        hsnCode,
         description: parsed.description,
         baseCostPrice,
         baseMrp,

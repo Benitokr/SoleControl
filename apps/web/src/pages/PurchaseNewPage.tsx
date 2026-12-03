@@ -30,7 +30,7 @@ function emptyLine(idx = 1): PurchaseArticleLine {
     articleId: '',
     articleName: '',
     brandName: '',
-    hsn: '6404',
+    hsn: '',
     gstPct: 12,
     colour: '',
     costPrice: 0,
@@ -138,7 +138,7 @@ export function PurchaseNewPage() {
             articleId: artId,
             articleName: artName,
             brandName: '',
-            hsn: '6404',
+            hsn: it.variant?.article?.hsnCode || it.variant?.article?.hsn || '',
             gstPct: Number(it.taxRate ?? 12),
             colour: colourName,
             costPrice: Number(it.costPrice ?? 0),
@@ -309,7 +309,7 @@ export function PurchaseNewPage() {
               articleId: art?.id || articleId,
               articleName: art?.name || articleId,
               brandName: art?.brand?.name || art?.brandName || '',
-              hsn: art?.hsn || '6404',
+              hsn: art?.hsnCode || art?.hsn || '',
               gstPct: Number(art?.mrp || l.mrp) > 2500 ? 18 : 12,
             }
           : l
@@ -532,7 +532,7 @@ export function PurchaseNewPage() {
                     options={articles.map((a) => ({
                       value: a.id,
                       label: a.name,
-                      sublabel: a.brand?.name || a.brandName || `HSN ${a.hsn || '6404'}`,
+                      sublabel: a.brand?.name || a.brandName || (a.hsnCode || a.hsn ? `HSN ${a.hsnCode || a.hsn}` : 'No HSN'),
                     }))}
                     value={line.articleId}
                     onChange={(val) => handleSelectArticle(line.id, val)}
@@ -562,7 +562,7 @@ export function PurchaseNewPage() {
 
                 <FormField label="HSN / GST %">
                   <div className="flex items-center gap-2 h-9 px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm tabular-nums text-slate-700">
-                    <span>HSN {line.hsn}</span>
+                    <span>{line.hsn ? `HSN ${line.hsn}` : 'HSN —'}</span>
                     <span className="text-slate-300">·</span>
                     <span>{purchaseClass === 'A' ? `${line.gstPct}% GST` : '0%'}</span>
                   </div>
@@ -590,6 +590,7 @@ export function PurchaseNewPage() {
                 <FormField label="Unit cost (excl. GST)">
                   <MoneyInput
                     value={line.costPrice}
+                    placeholder="Enter cost price"
                     onChange={(val) =>
                       setLines((p) =>
                         p.map((x) => (x.id === line.id ? { ...x, costPrice: val } : x))
@@ -600,6 +601,7 @@ export function PurchaseNewPage() {
                 <FormField label="Retail MRP">
                   <MoneyInput
                     value={line.mrp}
+                    placeholder="Enter retail MRP"
                     onChange={(val) =>
                       setLines((p) =>
                         p.map((x) => (x.id === line.id ? { ...x, mrp: val } : x))
