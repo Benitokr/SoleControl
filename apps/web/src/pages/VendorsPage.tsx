@@ -260,6 +260,10 @@ export function VendorsPage() {
                   toast.error('Vendor name is required')
                   return
                 }
+                if (phone.trim() && !/^\d{10}$/.test(phone.trim())) {
+                  toast.error('Enter a valid 10-digit mobile number.')
+                  return
+                }
                 createMutation.mutate()
               }}
             >
@@ -278,7 +282,7 @@ export function VendorsPage() {
           <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="15-digit GSTIN" className={`${inputBaseClass} font-mono`} />
         </FormField>
         <FormField label="Phone">
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91…" className={inputBaseClass} />
+          <input type="tel" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" className={`${inputBaseClass} font-mono`} />
         </FormField>
         <FormField label="Email">
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="accounts@vendor.com" className={inputBaseClass} />
@@ -369,7 +373,7 @@ export function VendorsPage() {
                   <input type="text" value={editGstin} onChange={(e) => setEditGstin(e.target.value.toUpperCase())} className={`${inputBaseClass} font-mono`} />
                 </FormField>
                 <FormField label="Phone">
-                  <input type="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className={inputBaseClass} />
+                  <input type="tel" inputMode="numeric" maxLength={10} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="10-digit mobile number" className={`${inputBaseClass} font-mono`} />
                 </FormField>
                 <FormField label="Email">
                   <input type="email" value={editEmail} onChange={(e) => setEmailEdit(e.target.value)} className={inputBaseClass} />
@@ -385,6 +389,10 @@ export function VendorsPage() {
                     onClick={() => {
                       if (!editName.trim()) {
                         toast.error('Vendor name is required')
+                        return
+                      }
+                      if (editPhone.trim() && !/^\d{10}$/.test(editPhone.trim())) {
+                        toast.error('Enter a valid 10-digit mobile number.')
                         return
                       }
                       updateMutation.mutate()

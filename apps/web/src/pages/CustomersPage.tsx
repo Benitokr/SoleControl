@@ -250,9 +250,8 @@ export function CustomersPage() {
                   toast.error('Customer full name must be at least 2 characters')
                   return
                 }
-                const digits = cleanPhone.replace(/\D/g, '')
-                if (/[a-zA-Z]/.test(cleanPhone) || digits.length < 10 || digits.length > 15) {
-                  toast.error('Mobile number must contain 10–15 digits and no letters')
+                if (!/^\d{10}$/.test(cleanPhone)) {
+                  toast.error('Enter a valid 10-digit mobile number.')
                   return
                 }
                 if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -275,8 +274,8 @@ export function CustomersPage() {
           <FormField label="Full name" required>
             <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Arun Kumar" className={inputBaseClass} />
           </FormField>
-          <FormField label="Mobile number" required helperText="10–15 digits, numbers only">
-            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" className={`${inputBaseClass} font-mono`} />
+          <FormField label="Mobile number" required helperText="10-digit mobile number, numbers only">
+            <input type="tel" inputMode="numeric" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" className={`${inputBaseClass} font-mono`} />
           </FormField>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormField label="Email">

@@ -13,8 +13,8 @@ export const RegisterSchema = z.object({
     .string()
     .trim()
     .refine(
-      (v) => !/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15,
-      'Phone number must contain 10–15 digits and no letters'
+      (v) => /^\d{10}$/.test(v),
+      'Enter a valid 10-digit mobile number.'
     ),
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });

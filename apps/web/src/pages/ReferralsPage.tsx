@@ -219,7 +219,17 @@ export function ReferralsPage() {
         footer={
           <>
             <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-            <Button variant="primary" loading={createMutation.isPending} onClick={() => createMutation.mutate()}>
+            <Button
+              variant="primary"
+              loading={createMutation.isPending}
+              onClick={() => {
+                if (!/^\d{10}$/.test(referredPhone.trim())) {
+                  toast.error('Enter a valid 10-digit mobile number.')
+                  return
+                }
+                createMutation.mutate()
+              }}
+            >
               Create Referral
             </Button>
           </>
@@ -238,7 +248,7 @@ export function ReferralsPage() {
             <input type="text" value={referredName} onChange={(e) => setReferredName(e.target.value)} className={inputBaseClass} placeholder="e.g. Karthik Nair" />
           </FormField>
           <FormField label="Referred Phone" required>
-            <input type="tel" value={referredPhone} onChange={(e) => setReferredPhone(e.target.value)} className={`${inputBaseClass} font-mono`} placeholder="10-digit mobile number" />
+            <input type="tel" inputMode="numeric" maxLength={10} value={referredPhone} onChange={(e) => setReferredPhone(e.target.value)} className={`${inputBaseClass} font-mono`} placeholder="10-digit mobile number" />
           </FormField>
           <FormField label="Referral Code (Optional)">
             <input type="text" value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase())} className={`${inputBaseClass} font-mono`} placeholder="Auto-generated if blank" />

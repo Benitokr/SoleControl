@@ -989,6 +989,10 @@ export function PosBillingPage() {
                   toast.error('Name and phone number are required')
                   return
                 }
+                if (!/^\d{10}$/.test(newCustPhone.trim())) {
+                  toast.error('Enter a valid 10-digit mobile number.')
+                  return
+                }
                 createCustomerMutation.mutate({ name: newCustName.trim(), phone: newCustPhone.trim() })
               }}
             >
@@ -1009,10 +1013,12 @@ export function PosBillingPage() {
         <FormField label="Mobile number" required>
           <input
             type="tel"
+            inputMode="numeric"
+            maxLength={10}
             value={newCustPhone}
             onChange={(e) => setNewCustPhone(e.target.value)}
             placeholder="10-digit mobile number"
-            className={inputBaseClass}
+            className={`${inputBaseClass} font-mono`}
           />
         </FormField>
       </Drawer>

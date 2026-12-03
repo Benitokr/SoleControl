@@ -10,9 +10,10 @@ import { z } from 'zod';
 
 const phoneSchema = z
   .string()
+  .trim()
   .refine(
-    (v) => !v.trim() || (!/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15),
-    'Phone number must contain 10–15 digits and no letters'
+    (v) => !v || /^\d{10}$/.test(v),
+    'Enter a valid 10-digit mobile number.'
   );
 
 const CustomerSchema = z.object({
@@ -195,8 +196,8 @@ customerRoutes.post('/referrals', requirePermission('customers.create'), async (
     if (!referrerCustomerId?.trim() || !referredName?.trim() || !referredPhone?.trim()) {
       throw new AppError('referrerCustomerId, referredName, and referredPhone are required', 400, 'VALIDATION_ERROR');
     }
-    if (!phoneSchema.safeParse(referredPhone).success) {
-      throw new AppError('Referred phone must contain 10–15 digits and no letters', 400, 'VALIDATION_ERROR');
+    if (!/^\d{10}$/.test(referredPhone.trim())) {
+      throw new AppError('Enter a valid 10-digit mobile number.', 400, 'VALIDATION_ERROR');
     }
     if (referredCustomerId && referredCustomerId === referrerCustomerId) {
       throw new AppError('Referrer and referred customer cannot be the same', 400, 'VALIDATION_ERROR');

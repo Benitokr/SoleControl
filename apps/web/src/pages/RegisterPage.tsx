@@ -44,9 +44,8 @@ export function RegisterPage({ mode = 'sales' }: { mode?: 'sales' | 'admin' }) {
       setError('Enter a valid email address.')
       return
     }
-    const digits = cleanPhone.replace(/\D/g, '')
-    if (/[a-zA-Z]/.test(cleanPhone) || digits.length < 10 || digits.length > 15) {
-      setError('Phone number must contain 10–15 digits and no letters.')
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setError('Enter a valid 10-digit mobile number.')
       return
     }
     if (password.length < 8) {
@@ -210,6 +209,8 @@ export function RegisterPage({ mode = 'sales' }: { mode?: 'sales' | 'admin' }) {
                 <input
                   id="reg-phone"
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}

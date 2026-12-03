@@ -7,8 +7,8 @@ const phoneSchema = z
   .string()
   .trim()
   .refine(
-    (v) => !v || (!/[a-zA-Z]/.test(v) && v.replace(/\D/g, '').length >= 10 && v.replace(/\D/g, '').length <= 15),
-    'Phone number must contain 10–15 digits and no letters'
+    (v) => !v || /^\d{10}$/.test(v),
+    'Enter a valid 10-digit mobile number.'
   );
 
 const CreateUserSchema = z.object({

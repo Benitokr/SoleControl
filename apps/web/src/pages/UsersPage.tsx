@@ -319,6 +319,10 @@ export function UsersPage() {
                   toast.error('Initial password must be at least 8 characters')
                   return
                 }
+                if (phone.trim() && !/^\d{10}$/.test(phone.trim())) {
+                  toast.error('Enter a valid 10-digit mobile number.')
+                  return
+                }
                 saveMutation.mutate()
               }}
             >
@@ -351,10 +355,12 @@ export function UsersPage() {
         <FormField label="Mobile number">
           <input
             type="tel"
+            inputMode="numeric"
+            maxLength={10}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="+91 98765 43210"
-            className={inputBaseClass}
+            placeholder="9876543210"
+            className={`${inputBaseClass} font-mono`}
           />
         </FormField>
 
