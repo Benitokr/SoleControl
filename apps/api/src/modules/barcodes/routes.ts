@@ -1,5 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import bwipjs from 'bwip-js';
+import PDFDocument from 'pdfkit';
 import { authenticate, AuthRequest } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { prisma } from '../../lib/prisma.js';
@@ -137,6 +139,186 @@ barcodeRoutes.post('/print', requirePermission('barcodes.create'), async (req: A
     await Promise.all(labelIds.map(id => prisma.barcodeLabel.update({ where: { id }, data: { status: 'PRINTED' } } as any)));
 
     return res.json({ data: { template, labels, printJobId: `PJ-${Date.now()}` } });
+  } catch (err) { next(err); }
+});
+
+// Generate downloadable Barcode Labels PDF (with real CODE128 barcodes + readable numbers)
+barcodeRoutes.post('/print/pdf', requirePermission('barcodes.view'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const body = z.object({
+      labelIds: z.array(z.string()).optional(),
+      items: z.array(z.object({
+        variantId: z.string().optional(),
+        sku: z.string().optional(),
+        barcode: z.string().optional(),
+        articleName: z.string().optional(),
+        sizeLabel: z.string().optional(),
+        mrp: z.number().optional(),
+        copies: z.number().int().min(1).max(200).optional().default(1),
+      })).optional(),
+    }).parse(req.body ?? {});
+
+    type ResolvedLabel = {
+      articleName: string;
+      sku: string;
+      barcode: string;
+      sizeLabel: string;
+      mrp: number;
+    };
+
+    const expanded: ResolvedLabel[] = [];
+
+    if (body.labelIds && body.labelIds.length > 0) {
+      for (const id of body.labelIds) {
+        const lbl = await prisma.barcodeLabel.findUnique({ where: { id } }) as any;
+        if (!lbl) continue;
+        const variant = await prisma.productVariant.findUnique({
+          where: { id: lbl.variantId },
+          include: { size: true, colour: true, article: true },
+        }) as any;
+        if (!variant) continue;
+        const qty = Math.min(Number(lbl.quantity || 1), 200);
+        for (let i = 0; i < qty && expanded.length < 200; i++) {
+          expanded.push({
+            articleName: variant.article?.name || 'Footwear',
+            sku: variant.sku || '',
+            barcode: variant.barcode || variant.sku || '',
+            sizeLabel: variant.size?.name || 'UK 8',
+            mrp: Number(variant.mrp ?? variant.sellingPrice ?? 0),
+          });
+        }
+      }
+    } else if (body.items && body.items.length > 0) {
+      for (const item of body.items) {
+        let variant: any = null;
+        if (item.variantId) {
+          variant = await prisma.productVariant.findUnique({
+            where: { id: item.variantId },
+            include: { size: true, colour: true, article: true },
+          });
+        } else if (item.sku) {
+          variant = await prisma.productVariant.findFirst({
+            where: { sku: item.sku },
+            include: { size: true, colour: true, article: true },
+          } as any);
+        }
+        const resolved: ResolvedLabel = variant
+          ? {
+              articleName: variant.article?.name || item.articleName || 'Footwear',
+              sku: variant.sku || item.sku || '',
+              barcode: variant.barcode || variant.sku || item.barcode || '',
+              sizeLabel: variant.size?.name || item.sizeLabel || 'UK 8',
+              mrp: Number(variant.mrp ?? variant.sellingPrice ?? item.mrp ?? 0),
+            }
+          : {
+              articleName: item.articleName || 'Footwear',
+              sku: item.sku || '',
+              barcode: item.barcode || item.sku || '',
+              sizeLabel: item.sizeLabel || 'UK 8',
+              mrp: Number(item.mrp ?? 0),
+            };
+        if (!resolved.barcode) continue;
+        const qty = Math.min(Number(item.copies || 1), 200);
+        for (let i = 0; i < qty && expanded.length < 200; i++) {
+          expanded.push(resolved);
+        }
+      }
+    }
+
+    if (expanded.length === 0) {
+      throw new AppError('No printable barcode labels provided', 400, 'VALIDATION_ERROR');
+    }
+
+    // Cache rendered CODE128 PNG buffers per barcode string
+    const barcodePngCache = new Map<string, Buffer>();
+    for (const lbl of expanded) {
+      if (!barcodePngCache.has(lbl.barcode)) {
+        const png = await bwipjs.toBuffer({
+          bcid: 'code128',
+          text: lbl.barcode,
+          scale: 3,
+          height: 11,
+          includetext: true,
+          textxalign: 'center',
+          textsize: 9,
+          backgroundcolor: 'FFFFFF',
+          paddingwidth: 4,
+          paddingheight: 2,
+        });
+        barcodePngCache.set(lbl.barcode, png);
+      }
+    }
+
+    const doc = new PDFDocument({ size: 'A4', margin: 36, autoFirstPage: true });
+    const chunks: Buffer[] = [];
+    doc.on('data', (c: Buffer) => chunks.push(c));
+    const pdfDone = new Promise<Buffer>((resolve, reject) => {
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+    });
+
+    const cols = 2;
+    const rowsPerPage = 5;
+    const perPage = cols * rowsPerPage;
+    const startX = 36;
+    const startY = 44;
+    const cardW = 250;
+    const cardH = 136;
+    const gapX = 23;
+    const gapY = 14;
+
+    const drawFooter = () => {
+      doc.font('Helvetica').fontSize(8).fillColor('#64748B')
+        .text('Powered by Forty V  •  SoleControl Barcode Labels', 36, 788, { align: 'center', width: 523 });
+    };
+
+    expanded.forEach((lbl, idx) => {
+      if (idx > 0 && idx % perPage === 0) {
+        drawFooter();
+        doc.addPage();
+      }
+      const posInPage = idx % perPage;
+      const col = posInPage % cols;
+      const row = Math.floor(posInPage / cols);
+      const x = startX + col * (cardW + gapX);
+      const y = startY + row * (cardH + gapY);
+
+      doc.save();
+      doc.roundedRect(x, y, cardW, cardH, 6).lineWidth(0.75).strokeColor('#CBD5E1').stroke();
+
+      // Header: Article name + Size
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#0F172A')
+        .text(lbl.articleName, x + 10, y + 10, { width: cardW - 76, height: 14, ellipsis: true });
+      doc.roundedRect(x + cardW - 60, y + 8, 50, 16, 3).fillColor('#F1F5F9').fill();
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0F172A')
+        .text(lbl.sizeLabel, x + cardW - 60, y + 12, { width: 50, align: 'center' });
+
+      // CODE128 Barcode PNG (bars + readable number)
+      const png = barcodePngCache.get(lbl.barcode);
+      if (png) {
+        doc.image(png, x + 16, y + 32, { fit: [cardW - 32, 68], align: 'center', valign: 'center' });
+      } else {
+        doc.font('Courier').fontSize(10).fillColor('#0F172A')
+          .text(lbl.barcode, x + 10, y + 60, { width: cardW - 20, align: 'center' });
+      }
+
+      // Footer: SKU + MRP
+      doc.moveTo(x + 10, y + 106).lineTo(x + cardW - 10, y + 106).lineWidth(0.5).strokeColor('#E2E8F0').stroke();
+      doc.font('Courier').fontSize(8).fillColor('#475569')
+        .text(lbl.sku, x + 10, y + 114, { width: 120, height: 12, ellipsis: true });
+      doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0F172A')
+        .text(`MRP Rs. ${lbl.mrp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, x + 120, y + 113, { width: cardW - 130, align: 'right' });
+      doc.restore();
+    });
+
+    drawFooter();
+    doc.end();
+
+    const pdfBuffer = await pdfDone;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="barcode-labels.pdf"');
+    res.setHeader('Content-Length', String(pdfBuffer.length));
+    return res.send(pdfBuffer);
   } catch (err) { next(err); }
 });
 

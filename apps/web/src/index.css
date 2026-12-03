@@ -94,4 +94,41 @@ button, a, input, select, textarea {
   body {
     background: #FFFFFF !important;
   }
+  body.has-print-preview > *:not(.print-preview-root) {
+    display: none !important;
+  }
+  .print-preview-root {
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .print-preview-dialog {
+    max-width: none !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  .print-preview-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    display: block !important;
+  }
+  .print-preview-sheet {
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .label-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 }

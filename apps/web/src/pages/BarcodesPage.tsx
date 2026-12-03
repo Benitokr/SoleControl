@@ -6,8 +6,18 @@ import { api } from '../lib/api'
 import { formatINR, getApiErrorMessage } from '../lib/format'
 import {
   PageHeader, Button, FormField, SearchableCombobox, QuantityStepper,
-  PrintPreview, DataTable, StatusBadge, FilterBar, ColumnDef, inputBaseClass,
+  PrintPreview, Code128Barcode, DataTable, StatusBadge, FilterBar, ColumnDef, inputBaseClass,
 } from '../components/ui'
+
+type PrintableLabelItem = {
+  variantId?: string
+  articleName: string
+  sku: string
+  barcode: string
+  sizeLabel: string
+  mrp: number
+  copies: number
+}
 
 export function BarcodesPage() {
   const qc = useQueryClient()
@@ -15,6 +25,8 @@ export function BarcodesPage() {
   const [copies, setCopies] = useState(4)
   const [templateSize, setTemplateSize] = useState('50x25')
   const [showPrint, setShowPrint] = useState(false)
+  const [printBatch, setPrintBatch] = useState<PrintableLabelItem[]>([])
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [queueFilter, setQueueFilter] = useState<'ALL' | 'PENDING' | 'PRINTED'>('ALL')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
 
@@ -117,12 +129,72 @@ export function BarcodesPage() {
 
   const printMutation = useMutation({
     mutationFn: (labelIds: string[]) => api.post('/barcodes/print', { labelIds }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['barcode-queue'] })
+      const serverLabels: any[] = res.data?.data?.labels ?? []
+      const mapped: PrintableLabelItem[] = serverLabels
+        .filter((entry) => entry?.variant)
+        .map((entry) => ({
+          variantId: entry.variant.id,
+          articleName: entry.variant.article?.name || 'Footwear',
+          sku: entry.variant.sku || '',
+          barcode: entry.variant.barcode || entry.variant.sku || '',
+          sizeLabel: entry.variant.size?.name || 'UK 8',
+          mrp: Number(entry.variant.mrp ?? entry.variant.sellingPrice ?? 0),
+          copies: Number(entry.quantity ?? entry.label?.quantity ?? 1),
+        }))
+      if (mapped.length > 0) {
+        setPrintBatch(mapped)
+      } else if (activeVariant) {
+        setPrintBatch([{
+          variantId: activeVariant.variantId || activeVariant.variant_id || activeVariant.id,
+          articleName: activeVariant.article?.name || activeVariant.article_name || activeVariant.articleName || 'Footwear',
+          sku: activeVariant.sku || '',
+          barcode: activeVariant.barcode || activeVariant.sku || '',
+          sizeLabel: activeVariant.size?.name || activeVariant.size_label || activeVariant.size || 'UK 8',
+          mrp: Number(activeVariant.mrp ?? activeVariant.selling_price ?? 0),
+          copies,
+        }])
+      }
       setShowPrint(true)
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'Failed to print labels')),
   })
+
+  const expandedPrintLabels = useMemo(() => {
+    const out: PrintableLabelItem[] = []
+    for (const item of printBatch) {
+      for (let i = 0; i < item.copies && out.length < 200; i++) {
+        out.push(item)
+      }
+    }
+    return out
+  }, [printBatch])
+
+  const handleDownloadPdf = async () => {
+    if (printBatch.length === 0) {
+      toast.error('No barcode labels to export')
+      return
+    }
+    setDownloadingPdf(true)
+    try {
+      const res = await api.post('/barcodes/print/pdf', { items: printBatch }, { responseType: 'blob' })
+      const blob = new Blob([res.data], { type: 'application/pdf' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `barcode-labels-${Date.now()}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      toast.success('Barcode labels PDF downloaded')
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to generate barcode PDF'))
+    } finally {
+      setDownloadingPdf(false)
+    }
+  }
 
   const handleScanLookup = async () => {
     const code = scanInput.trim()
@@ -219,8 +291,19 @@ export function BarcodesPage() {
               const targetIds = selectedIds.length > 0 ? selectedIds : pendingIds
               if (targetIds.length > 0) {
                 printMutation.mutate(targetIds)
-              } else {
+              } else if (activeVariant) {
+                setPrintBatch([{
+                  variantId: activeVariant.variantId || activeVariant.variant_id || activeVariant.id,
+                  articleName: activeVariant.article?.name || activeVariant.article_name || activeVariant.articleName || 'Footwear',
+                  sku: activeVariant.sku || '',
+                  barcode: activeVariant.barcode || activeVariant.sku || '',
+                  sizeLabel: activeVariant.size?.name || activeVariant.size_label || activeVariant.size || 'UK 8',
+                  mrp: Number(activeVariant.mrp ?? activeVariant.selling_price ?? 0),
+                  copies,
+                }])
                 setShowPrint(true)
+              } else {
+                toast.error('Select a footwear SKU or queue labels first')
               }
             }}
           >
@@ -287,7 +370,7 @@ export function BarcodesPage() {
                 label: `${s.sku} — ${s.article?.name || s.article_name || s.articleName || 'Footwear'}`,
                 sublabel: `${s.size?.name || s.size_label || s.size || 'UK 8'} · MRP ${formatINR(s.mrp ?? s.selling_price ?? 0)}`,
               }))}
-              value={selectedSku || activeVariant.sku}
+              value={selectedSku || activeVariant?.sku || ''}
               onChange={setSelectedSku}
               placeholder="Select footwear SKU…"
             />
@@ -324,22 +407,23 @@ export function BarcodesPage() {
               <div className="w-64 bg-white border border-slate-300 rounded p-3 shadow-xs space-y-1.5 text-slate-900">
                 <div className="flex justify-between items-start gap-2">
                   <span className="text-xs font-bold leading-tight">
-                    {activeVariant.article?.name || activeVariant.article_name || activeVariant.articleName}
+                    {activeVariant?.article?.name || activeVariant?.article_name || activeVariant?.articleName || 'Select Footwear'}
                   </span>
                   <span className="text-xs font-semibold px-1.5 py-0.5 bg-slate-100 rounded">
-                    {activeVariant.size?.name || activeVariant.size_label || activeVariant.size || 'UK 8'}
+                    {activeVariant?.size?.name || activeVariant?.size_label || activeVariant?.size || 'UK 8'}
                   </span>
                 </div>
                 <div className="py-2 flex flex-col items-center border-y border-slate-100">
-                  <ScanBarcode className="w-16 h-8 text-slate-800" />
-                  <span className="font-mono text-[11px] tracking-widest mt-0.5">
-                    {activeVariant.barcode || activeVariant.sku}
-                  </span>
+                  {activeVariant ? (
+                    <Code128Barcode value={activeVariant.barcode || activeVariant.sku || ''} height={40} />
+                  ) : (
+                    <span className="text-xs text-slate-400">No variant selected</span>
+                  )}
                 </div>
                 <div className="flex justify-between items-baseline text-xs">
-                  <span className="font-mono text-[10px] text-slate-500">{activeVariant.sku}</span>
+                  <span className="font-mono text-[10px] text-slate-500">{activeVariant?.sku || '—'}</span>
                   <span className="font-bold tabular-nums">
-                    MRP {formatINR(activeVariant.mrp ?? activeVariant.selling_price ?? 0)}
+                    MRP {formatINR(activeVariant?.mrp ?? activeVariant?.selling_price ?? 0)}
                   </span>
                 </div>
               </div>
@@ -372,17 +456,30 @@ export function BarcodesPage() {
         </div>
       </div>
 
-      <PrintPreview open={showPrint} onClose={() => setShowPrint(false)} title="Barcode Label Batch">
+      <PrintPreview
+        open={showPrint}
+        onClose={() => setShowPrint(false)}
+        title="Barcode Label Batch"
+        onDownloadPdf={handleDownloadPdf}
+        downloadingPdf={downloadingPdf}
+      >
         <div className="grid grid-cols-2 gap-3">
-          {Array.from({ length: Math.min(copies, 12) }).map((_, i) => (
-            <div key={i} className="border border-slate-300 p-2.5 rounded text-xs space-y-1">
-              <div className="font-bold truncate">
-                {activeVariant.article?.name || activeVariant.article_name || activeVariant.articleName}
+          {expandedPrintLabels.map((lbl, i) => (
+            <div key={`${lbl.sku}-${i}`} className="label-card border border-slate-300 p-2.5 rounded bg-white text-slate-900 space-y-1.5">
+              <div className="flex items-start justify-between gap-1.5">
+                <div className="text-xs font-bold leading-tight truncate">
+                  {lbl.articleName}
+                </div>
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-slate-100 rounded shrink-0">
+                  {lbl.sizeLabel}
+                </span>
               </div>
-              <div className="font-mono text-[11px]">{activeVariant.sku}</div>
-              <div className="flex justify-between font-semibold">
-                <span>{activeVariant.size?.name || activeVariant.size_label || activeVariant.size || 'UK 8'}</span>
-                <span>{formatINR(activeVariant.mrp ?? activeVariant.selling_price ?? 0)}</span>
+              <div className="py-1 border-y border-slate-100 flex justify-center">
+                <Code128Barcode value={lbl.barcode} height={36} />
+              </div>
+              <div className="flex justify-between items-baseline text-[11px]">
+                <span className="font-mono text-slate-600 truncate">{lbl.sku}</span>
+                <span className="font-bold tabular-nums shrink-0">MRP {formatINR(lbl.mrp)}</span>
               </div>
             </div>
           ))}
