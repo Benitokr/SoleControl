@@ -59,11 +59,95 @@ async function postPurchaseJournal(purchase: any, storeId: string) {
 
 // ─── PURCHASE ROUTES ─────────────────────────────────────────────────────────
 const PurchaseItemSchema = z.object({
-  variantId: z.string().min(1), quantity: z.number().int().min(1),
+  variantId: z.string().min(1).optional(),
+  articleId: z.string().min(1).optional(),
+  sizeName: z.string().min(1).optional(),
+  colourName: z.string().min(1).optional(),
+  quantity: z.number().int().min(1),
   costPrice: z.number().min(0), mrp: z.number().min(0), sellingPrice: z.number().min(0),
   taxRate: z.number().min(0).default(0), discountAmount: z.number().min(0).default(0),
   rackLocationId: z.string().optional(),
+}).refine((it) => Boolean(it.variantId) || Boolean(it.articleId && it.sizeName && it.colourName), {
+  message: 'Each purchase item requires variantId or articleId + sizeName + colourName',
 });
+
+async function generateUniqueBarcode(db: any): Promise<string> {
+  for (let i = 0; i < 20; i++) {
+    const candidate = `890${Math.floor(1000000000 + Math.random() * 9000000000)}`;
+    const exists = await db.query(`SELECT id FROM "product_variants" WHERE barcode = $1 LIMIT 1`, [candidate]);
+    if (exists.rows.length === 0) return candidate;
+  }
+  return `890${Date.now().toString().slice(-10)}`;
+}
+
+async function resolveOrCreateVariantId(item: z.infer<typeof PurchaseItemSchema>): Promise<string> {
+  if (item.variantId) return item.variantId;
+  const db = getPGlite();
+  const article = await prisma.article.findUnique({ where: { id: item.articleId! } }) as any;
+  if (!article) throw new AppError(`Article not found: ${item.articleId}`, 400, 'INVALID_ARTICLE');
+
+  const sizeName = item.sizeName!.trim();
+  const colourName = item.colourName!.trim();
+
+  const sizeCodeNorm = sizeName.replace(/\s+/g, '').toUpperCase();
+  let sizeRes = await db.query(
+    `SELECT id, name FROM "sizes" WHERE LOWER(name) = LOWER($1) OR LOWER(code) = LOWER($2) LIMIT 1`,
+    [sizeName, sizeCodeNorm]
+  );
+  let sizeId = (sizeRes.rows[0] as any)?.id;
+  if (!sizeId) {
+    sizeId = randomUUID();
+    const seq = parseInt(sizeName.replace(/\D/g, ''), 10) || 99;
+    await db.query(
+      `INSERT INTO "sizes" ("id","code","name","sequence") VALUES ($1,$2,$3,$4) ON CONFLICT (code) DO NOTHING`,
+      [sizeId, sizeCodeNorm, sizeName, seq]
+    );
+    const reSel = await db.query(`SELECT id FROM "sizes" WHERE LOWER(name) = LOWER($1) OR LOWER(code) = LOWER($2) LIMIT 1`, [sizeName, sizeCodeNorm]);
+    sizeId = (reSel.rows[0] as any)?.id || sizeId;
+  }
+
+  const colCodeNorm = colourName.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8) || 'STD';
+  let colRes = await db.query(
+    `SELECT id, name FROM "colours" WHERE LOWER(name) = LOWER($1) OR LOWER(code) = LOWER($2) LIMIT 1`,
+    [colourName, colCodeNorm]
+  );
+  let colourId = (colRes.rows[0] as any)?.id;
+  if (!colourId) {
+    colourId = randomUUID();
+    await db.query(
+      `INSERT INTO "colours" ("id","code","name") VALUES ($1,$2,$3) ON CONFLICT (code) DO NOTHING`,
+      [colourId, colCodeNorm, colourName]
+    );
+    const reSel = await db.query(`SELECT id FROM "colours" WHERE LOWER(name) = LOWER($1) OR LOWER(code) = LOWER($2) LIMIT 1`, [colourName, colCodeNorm]);
+    colourId = (reSel.rows[0] as any)?.id || colourId;
+  }
+
+  const existingVar = await db.query(
+    `SELECT id FROM "product_variants" WHERE article_id = $1 AND size_id = $2 AND colour_id = $3 LIMIT 1`,
+    [item.articleId, sizeId, colourId]
+  );
+  if (existingVar.rows[0]) {
+    return (existingVar.rows[0] as any).id;
+  }
+
+  const artCode = String(article.code || article.name || 'ART').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6);
+  const colCode = colourName.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 3) || 'STD';
+  const sizeCode = sizeName.replace(/[^A-Z0-9]/gi, '').toUpperCase() || 'SZ';
+  let sku = `${artCode}-${colCode}-${sizeCode}`;
+  const skuCheck = await db.query(`SELECT id FROM "product_variants" WHERE sku = $1 LIMIT 1`, [sku]);
+  if (skuCheck.rows.length > 0) {
+    sku = `${sku}-${Date.now().toString().slice(-4)}`;
+  }
+
+  const barcode = await generateUniqueBarcode(db);
+  const variantId = randomUUID();
+  await db.query(
+    `INSERT INTO "product_variants" ("id","article_id","size_id","colour_id","sku","barcode","cost_price","mrp","selling_price","is_active","created_at","updated_at")
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+    [variantId, item.articleId, sizeId, colourId, sku, barcode, item.costPrice, item.mrp, item.sellingPrice || item.mrp]
+  );
+  return variantId;
+}
 
 const CreatePurchaseSchema = z.object({
   vendorId: z.string().min(1), billDate: z.string().min(1),
@@ -190,11 +274,19 @@ purchaseRoutes.post('/', requirePermission('purchases.create'), async (req: Auth
     const store = await prisma.store.findFirst({ where: { isActive: true } });
     if (!store) throw new AppError('No active store found.', 400, 'NO_STORE');
 
-    await validatePurchaseRefs(body.vendorId, body.items);
+    const resolvedItems = [];
+    for (const item of body.items) {
+      resolvedItems.push({
+        ...item,
+        variantId: await resolveOrCreateVariantId(item),
+      });
+    }
+
+    await validatePurchaseRefs(body.vendorId, resolvedItems);
 
     // Calculate totals
     let subtotal = 0, taxAmount = 0;
-    const itemsWithTax = body.items.map(item => {
+    const itemsWithTax = resolvedItems.map(item => {
       const lineSubtotal = item.quantity * item.costPrice;
       const lineTax = body.class === 'CLASS_A' ? lineSubtotal * (item.taxRate / 100) : 0;
       const lineTaxAmt = Math.round(lineTax * 100) / 100;
@@ -245,8 +337,19 @@ purchaseRoutes.put('/:id', requirePermission('purchases.edit'), async (req: Auth
     const body = CreatePurchaseSchema.partial().parse(req.body);
     const effectiveVendorId = body.vendorId ?? (existing as any).vendorId;
     const effectiveClass = body.class ?? (existing as any).class ?? 'CLASS_A';
-    if (body.vendorId || body.items) {
-      await validatePurchaseRefs(effectiveVendorId, body.items || []);
+    let resolvedItems: any[] | undefined;
+    if (body.items) {
+      resolvedItems = [];
+      for (const item of body.items) {
+        resolvedItems.push({
+          ...item,
+          variantId: await resolveOrCreateVariantId(item),
+        });
+      }
+    }
+
+    if (body.vendorId || resolvedItems) {
+      await validatePurchaseRefs(effectiveVendorId, resolvedItems || []);
     }
 
     const freight = body.freight ?? Number((existing as any).freight ?? 0);
@@ -257,11 +360,11 @@ purchaseRoutes.put('/:id', requirePermission('purchases.edit'), async (req: Auth
     let subtotal = Number((existing as any).subtotal ?? 0);
     let taxAmount = Number((existing as any).taxAmount ?? 0);
 
-    if (body.items !== undefined) {
+    if (resolvedItems !== undefined) {
       await prisma.purchaseItem.deleteMany({ where: { purchaseId: req.params.id } });
       subtotal = 0;
       taxAmount = 0;
-      for (const item of body.items) {
+      for (const item of resolvedItems) {
         const lineTaxAmt = effectiveClass === 'CLASS_A'
           ? Math.round(item.quantity * item.costPrice * (item.taxRate / 100) * 100) / 100
           : 0;
@@ -344,9 +447,18 @@ purchaseRoutes.post('/:id/finalise', requirePermission('purchases.approve'), asy
     } as any);
     await postPurchaseJournal(updatedPurchase, (purchase as any).storeId);
 
-    // 4. Queue barcode labels
+    // 4. Ensure every purchased variant has a unique persistent barcode (reuse if present) and queue labels
+    const db = getPGlite();
+    const generatedVariants: { variantId: string; sku: string; barcode: string; quantity: number }[] = [];
     for (const item of items as any[]) {
       if (item.quantity > 0) {
+        const vRow = (await db.query(`SELECT id, sku, barcode FROM "product_variants" WHERE id = $1 LIMIT 1`, [item.variantId])).rows[0] as any;
+        let barcode = String(vRow?.barcode || '').trim();
+        if (!barcode) {
+          barcode = await generateUniqueBarcode(db);
+          await db.query(`UPDATE "product_variants" SET barcode = $1 WHERE id = $2`, [barcode, item.variantId]);
+        }
+        generatedVariants.push({ variantId: item.variantId, sku: vRow?.sku || '', barcode, quantity: item.quantity });
         await prisma.barcodeLabel.create({
           data: { variantId: item.variantId, storeId: (purchase as any).storeId, quantity: item.quantity, status: 'PENDING', referenceType: 'Purchase', referenceId: (purchase as any).id },
         });
@@ -354,7 +466,7 @@ purchaseRoutes.post('/:id/finalise', requirePermission('purchases.approve'), asy
     }
 
     await prisma.auditLog.create({ data: { entity: 'Purchase', entityId: req.params.id, action: 'FINALISE', actorId: req.user!.id, afterState: { documentNumber: docNumber, total } } });
-    return res.json({ data: { ...updatedPurchase, message: 'Purchase finalised successfully.' } });
+    return res.json({ data: { ...updatedPurchase, variants: generatedVariants, message: 'Purchase finalised successfully.' } });
   } catch (err) { next(err); }
 });
 

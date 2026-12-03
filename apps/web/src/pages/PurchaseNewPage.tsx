@@ -32,10 +32,10 @@ function emptyLine(idx = 1): PurchaseArticleLine {
     brandName: '',
     hsn: '6404',
     gstPct: 12,
-    colour: 'Black',
-    costPrice: 1800,
-    mrp: 3999,
-    sizes: { 'UK 6': 0, 'UK 7': 2, 'UK 8': 4, 'UK 9': 4, 'UK 10': 2, 'UK 11': 0 },
+    colour: '',
+    costPrice: 0,
+    mrp: 0,
+    sizes: { 'UK 6': 0, 'UK 7': 0, 'UK 8': 0, 'UK 9': 0, 'UK 10': 0, 'UK 11': 0 },
   }
 }
 
@@ -104,6 +104,13 @@ export function PurchaseNewPage() {
   const locations: any[] = Array.isArray(locationsData) ? locationsData : []
   const colours: any[] = Array.isArray(coloursData) ? coloursData : []
   const existingBills: any[] = Array.isArray(existingBillsData) ? existingBillsData : []
+
+  useEffect(() => {
+    if (!rackLocationId && locations.length > 0) {
+      const def = locations.find((l) => l.type === 'RACK') || locations[0]
+      if (def?.id) setRackLocationId(def.id)
+    }
+  }, [locations, rackLocationId])
 
   useEffect(() => {
     if (!editDraftData) return
@@ -185,33 +192,36 @@ export function PurchaseNewPage() {
   }, [lines, purchaseClass, freight, packaging, discount])
 
   const buildPayload = () => {
+    if (!vendorId) throw new Error('Please select a vendor')
+    if (!vendorBillNo.trim()) throw new Error('Please enter the vendor bill number')
     const flattenedItems: any[] = []
-    const missingVariants: string[] = []
-    lines.forEach((l) => {
+    lines.forEach((l, lineIdx) => {
+      const lineQty = DEFAULT_UK_SIZES.reduce((s, sz) => s + (Number(l.sizes[sz]) || 0), 0)
+      if (lineQty <= 0) return
+      if (!l.articleId) throw new Error(`Line ${lineIdx + 1}: select a footwear article`)
+      if (!l.colour.trim()) throw new Error(`Line ${lineIdx + 1}: select a colour`)
+      if (!(Number(l.costPrice) > 0)) throw new Error(`Line ${lineIdx + 1}: enter a valid unit cost (> 0)`)
+      if (!(Number(l.mrp) > 0)) throw new Error(`Line ${lineIdx + 1}: enter a valid retail MRP (> 0)`)
+
       DEFAULT_UK_SIZES.forEach((sz) => {
         const qty = Number(l.sizes[sz]) || 0
         if (qty > 0) {
-          const matchedVariant =
-            variants.find(
-              (v) =>
-                (v.articleId === l.articleId || v.article?.id === l.articleId) &&
-                String(v.size?.name || v.size_label || '').toLowerCase() === sz.toLowerCase() &&
-                String(v.colour?.name || v.colour_name || '').toLowerCase() === l.colour.toLowerCase()
-            ) ||
-            variants.find(
-              (v) =>
-                (v.articleId === l.articleId || v.article?.id === l.articleId) &&
-                String(v.size?.name || v.size_label || '').toLowerCase() === sz.toLowerCase()
-            ) ||
-            variants.find((v) => v.articleId === l.articleId || v.article?.id === l.articleId)
-
-          if (!matchedVariant?.id) {
-            missingVariants.push(`${l.articleName || 'Article'} (${sz})`)
-            return
-          }
+          const szNum = sz.replace(/^UK\s+/i, '').toLowerCase()
+          const matchedVariant = variants.find(
+            (v) =>
+              (v.articleId === l.articleId || v.article?.id === l.articleId) &&
+              [
+                String(v.size?.name || v.size_label || '').toLowerCase(),
+                String(v.size?.code || '').toLowerCase(),
+              ].some((s) => s === sz.toLowerCase() || s === szNum || s === `uk${szNum}`) &&
+              String(v.colour?.name || v.colour_name || '').toLowerCase() === l.colour.trim().toLowerCase()
+          )
 
           flattenedItems.push({
-            variantId: matchedVariant.id,
+            variantId: matchedVariant?.id || undefined,
+            articleId: matchedVariant?.id ? undefined : l.articleId,
+            sizeName: matchedVariant?.id ? undefined : sz,
+            colourName: matchedVariant?.id ? undefined : l.colour.trim(),
             quantity: qty,
             costPrice: Number(l.costPrice) || 0,
             mrp: Number(l.mrp) || 0,
@@ -222,12 +232,12 @@ export function PurchaseNewPage() {
         }
       })
     })
-    if (missingVariants.length > 0) {
-      throw new Error(`No catalog variant found for: ${missingVariants.slice(0, 3).join(', ')}`)
+    if (flattenedItems.length === 0) {
+      throw new Error('Enter quantity for at least one size before saving')
     }
     return {
       vendorId,
-      billNumber: vendorBillNo.trim() || `BILL-${Date.now().toString().slice(-6)}`,
+      billNumber: vendorBillNo.trim(),
       billDate,
       class: purchaseClass === 'A' ? 'CLASS_A' : 'CLASS_B',
       freight: Number(freight) || 0,
@@ -255,6 +265,8 @@ export function PurchaseNewPage() {
       qc.invalidateQueries({ queryKey: ['purchases'] })
       qc.invalidateQueries({ queryKey: ['purchase-detail', editId] })
       qc.invalidateQueries({ queryKey: ['inventory-stock'] })
+      qc.invalidateQueries({ queryKey: ['masters', 'variants'] })
+      qc.invalidateQueries({ queryKey: ['barcode-queue'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
       setShowConfirmReceive(false)
       if (vars.mode === 'FINALISED') {

@@ -190,10 +190,11 @@ export function PosBillingPage() {
     toast.success(`Added ${sku} to bill`)
   }
 
-  // Handle Enter on scan/search bar for direct barcode/SKU match
-  const handleScanKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  // Handle Enter on scan/search bar for exact barcode/SKU match
+  const handleScanKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return
-    const q = scanQuery.trim().toLowerCase()
+    const raw = scanQuery.trim()
+    const q = raw.toLowerCase()
     if (!q) return
     const exact = variants.find(
       (v) => (v.sku || '').toLowerCase() === q || (v.barcode || '').toLowerCase() === q
@@ -202,10 +203,23 @@ export function PosBillingPage() {
       e.preventDefault()
       addVariantToCart(exact)
       setScanQuery('')
-    } else if (filteredArticles.length === 1) {
-      e.preventDefault()
-      setPickingArticle(filteredArticles[0])
+      return
     }
+    e.preventDefault()
+    try {
+      const res = await api.get(`/sales/scan/${encodeURIComponent(raw)}`)
+      const found = res.data?.data?.variant
+      if (found?.id) {
+        addVariantToCart({
+          ...found,
+          variant_id: found.id,
+          quantity: res.data?.data?.totalQty ?? 0,
+        })
+        setScanQuery('')
+        return
+      }
+    } catch {}
+    toast.error(`Product not found for barcode/SKU "${raw}"`)
   }
 
   // Calculations
